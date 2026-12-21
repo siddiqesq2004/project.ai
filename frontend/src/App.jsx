@@ -200,6 +200,7 @@ function App() {
 
   const [progress, setProgress] = useState(0);
   const [loadingText, setLoadingText] = useState('');
+  const [loadingTarget, setLoadingTarget] = useState(null); // 'phase' | 'simulate' | 'finalize' | null
   const [generatedContent, setGeneratedContent] = useState(null);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [activePreviewImage, setActivePreviewImage] = useState(null);
@@ -623,8 +624,9 @@ function App() {
     throw lastErr;
   };
 
-  const runWithProgress = async (initialText, expectedMs, fn) => {
+  const runWithProgress = async (initialText, expectedMs, fn, target = 'phase') => {
     setLoading(true);
+    setLoadingTarget(target);
     setProgress(5);
     setLoadingText(initialText);
     const start = Date.now();
@@ -643,6 +645,7 @@ function App() {
     } finally {
       clearInterval(timer);
       setLoading(false);
+      setLoadingTarget(null);
     }
   };
 
@@ -751,7 +754,7 @@ function App() {
           ]
         }));
         toast.success('Results generated from implementation simulation.');
-      });
+      }, 'simulate');
     } catch (err) {
       const raw = err.message?.includes('overloaded') || err.message?.includes('529')
         ? 'AI engine is temporarily overloaded. Please try again in a moment.'
@@ -762,6 +765,7 @@ function App() {
 
   const handleGenerate = async () => {
     setLoading(true);
+    setLoadingTarget('finalize');
     setProgress(0);
     setLoadingText('Architecting Project Deliverables...');
 
@@ -2220,20 +2224,21 @@ function App() {
                     onClick={generateAIResults}
                     className="btn-ai-generate"
                     disabled={loading}
-                    style={{ marginBottom: loading ? '0.5rem' : '2rem' }}
+                    style={{ marginBottom: loading && loadingTarget === 'simulate' ? '0.5rem' : '2rem' }}
                   >
-                    {loading ? <RefreshCw className="animate-spin" size={16} /> : <><Play size={16} strokeWidth={1.5} /> Simulate implementation and generate results</>}
+                    {loading && loadingTarget === 'simulate' ? <RefreshCw className="animate-spin" size={16} /> : <><Play size={16} strokeWidth={1.5} /> Simulate implementation and generate results</>}
                   </motion.button>
-                  {loading && <div style={{ marginBottom: '2rem' }}><PhaseProgressBar /></div>}
+                  {loading && loadingTarget === 'simulate' && <div style={{ marginBottom: '2rem' }}><PhaseProgressBar /></div>}
 
-                  <motion.div variants={itemVariants} className="input-group">
+                  <motion.div variants={itemVariants} className="input-group" style={{ width: '100%', maxWidth: '100%', overflow: 'hidden' }}>
                     <label>Results Summary</label>
                     <textarea 
                       name="resultsText" 
-                      rows="5" 
+                      rows="8" 
                       placeholder="Describe key findings or use the AI generator above..."
                       value={formData.resultsText}
                       onChange={handleInputChange}
+                      style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box', resize: 'vertical', overflowY: 'auto' }}
                     ></textarea>
                   </motion.div>
 
@@ -2359,26 +2364,14 @@ function App() {
                   </motion.div>
 
                   <div style={{ display: 'flex', gap: '1.25rem', marginTop: '2.5rem', clear: 'both' }}>
-                    <button onClick={() => { setLoading(false); setStep(2); }} className="btn-secondary" style={{ minWidth: '120px' }}>Back</button>
+                    <button onClick={() => { setLoading(false); setLoadingTarget(null); setStep(2); }} className="btn-secondary" style={{ minWidth: '120px' }}>Back</button>
                     <button onClick={handleGenerate} className="btn-primary" style={{ flex: 1, justifyContent: 'center' }} disabled={loading}>
-                      {loading ? <RefreshCw className="animate-spin" /> : <><Zap size={20} /> Generate Final Report</>}
+                      {loading && loadingTarget === 'finalize' ? <RefreshCw className="animate-spin" size={16} /> : <><Zap size={18} strokeWidth={1.5} /> Generate final report</>}
                     </button>
                   </div>
 
-                  {loading && (
-                    <div style={{ marginTop: '2rem', background: 'var(--bg-deep)', padding: '1.5rem', borderRadius: '16px', border: '1px solid var(--border)' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1rem', fontSize: '1rem', fontWeight: 500, color: 'var(--accent-text)' }}>
-                        <span className="animate-pulse">{loadingText}</span>
-                        <span>{Math.round(progress)}%</span>
-                      </div>
-                      <div style={{ width: '100%', height: '12px', background: 'var(--border)', borderRadius: '6px', overflow: 'hidden' }}>
-                        <motion.div 
-                          initial={{ width: 0 }}
-                          animate={{ width: `${progress}%` }}
-                          style={{ height: '100%', background: 'var(--accent)' }}
-                        />
-                      </div>
-                    </div>
+                  {loading && loadingTarget === 'finalize' && (
+                    <PhaseProgressBar />
                   )}
                 </motion.div>
               )}
@@ -2623,7 +2616,7 @@ function App() {
 
           /* Studio Inputs */
           .input-group label { display: block; margin-bottom: 8px; color: var(--text-dim) !important; font-size: 13px; font-weight: 500; }
-          .input-group textarea, .input-group input { background: var(--bg-input) !important; border: 1px solid var(--border); border-radius: var(--r-md); padding: 12px 14px; color: var(--text-main) !important; font-family: var(--font-sans); font-size: 14px; line-height: 1.6; width: 100%; outline: none; transition: border-color 140ms var(--ease); }
+          .input-group textarea, .input-group input { background: var(--bg-input) !important; border: 1px solid var(--border); border-radius: var(--r-md); padding: 12px 14px; color: var(--text-main) !important; font-family: var(--font-sans); font-size: 14px; line-height: 1.6; width: 100%; max-width: 100%; box-sizing: border-box; resize: vertical; outline: none; transition: border-color 140ms var(--ease); }
           .input-group textarea:focus, .input-group input:focus { border-color: var(--accent); }
           .input-group textarea::placeholder, .input-group input::placeholder { color: var(--text-muted) !important; }
 

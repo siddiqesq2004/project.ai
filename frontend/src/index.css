@@ -240,6 +240,8 @@ select:focus-visible {
   border-radius: var(--r-xl);
   padding: 28px;
   box-shadow: var(--card-shadow);
+  max-width: 100%;
+  overflow-x: hidden;
   transition: border-color 160ms var(--ease), background-color 160ms var(--ease);
 }
 
