@@ -204,6 +204,68 @@ function App() {
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [activePreviewImage, setActivePreviewImage] = useState(null);
 
+  // Warn before refreshing/closing tab while AI generation is in progress
+  useEffect(() => {
+    const handleBeforeUnload = (e) => {
+      if (loading) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [loading]);
+
+  // Auto-save in-progress draft per user so accidental refreshes never lose work
+  useEffect(() => {
+    if (!user?.email || !isGenerating) return;
+    if (!formData.title && !formData.domain && !formData.problem && !formData.methodology && !formData.resultsText) return;
+    try {
+      const draftKey = `project_ai_draft_${user.email.toLowerCase()}`;
+      const safeFormData = {
+        ...formData,
+        reportTemplate: null,
+        pptTemplate: null,
+        resultImages: (formData.resultImages || []).map((img) => ({
+          ...img,
+          file: null,
+          // Skip huge uploaded base64 strings so localStorage never overflows
+          dataUrl: img.dataUrl && img.dataUrl.length < 150000 ? img.dataUrl : undefined
+        }))
+      };
+      localStorage.setItem(draftKey, JSON.stringify({
+        step,
+        formData: safeFormData,
+        phaseData,
+        savedAt: Date.now()
+      }));
+    } catch {
+      // Ignore storage quota errors silently
+    }
+  }, [user, isGenerating, step, formData, phaseData]);
+
+  // Restore saved draft when returning to an in-progress session
+  useEffect(() => {
+    if (!user?.email) return;
+    try {
+      const draftKey = `project_ai_draft_${user.email.toLowerCase()}`;
+      const raw = localStorage.getItem(draftKey);
+      if (!raw) return;
+      const draft = JSON.parse(raw);
+      if (!draft?.formData) return;
+      // Only auto-restore recent drafts (within 24 hours) when studio is empty
+      if (Date.now() - (draft.savedAt || 0) < 24 * 60 * 60 * 1000 && !isGenerating && !formData.title) {
+        if (draft.formData.title || draft.formData.problem) {
+          setFormData((prev) => ({ ...prev, ...draft.formData }));
+          if (draft.phaseData) setPhaseData(draft.phaseData);
+          if (typeof draft.step === 'number' && draft.step <= 3) setStep(draft.step);
+        }
+      }
+    } catch {
+      // Ignore malformed drafts
+    }
+  }, [user?.email]);
+
   const [usageStats, setUsageStats] = useState({ total_input_tokens: 0, total_output_tokens: 0, total_cost_usd: 0.0, anthropic_funded_credits: 50.00, anthropic_remaining_credits: 50.00, logs: [], students: [], student_limits: {}, api_status: 'operational', model: 'claude-haiku-4-5-20251001', model_name: 'Claude Haiku 4.5' });
 
   // Load Projects on login
@@ -386,6 +448,9 @@ function App() {
 
   // Project Actions
   const handleCreateNewProject = () => {
+    if (user?.email) {
+      try { localStorage.removeItem(`project_ai_draft_${user.email.toLowerCase()}`); } catch {}
+    }
     setFormData({
       title: '',
       domain: '',
@@ -592,6 +657,9 @@ function App() {
         </div>
         <div style={{ width: '100%', height: 6, background: 'var(--border)', borderRadius: 4, overflow: 'hidden' }}>
           <div style={{ width: `${Math.min(100, Math.max(0, progress))}%`, height: '100%', background: 'var(--accent)', borderRadius: 4, transition: 'width 240ms cubic-bezier(0.22, 1, 0.36, 1)' }} />
+        </div>
+        <div style={{ marginTop: 6, fontSize: 12, color: 'var(--text-muted)' }}>
+          Please keep this tab open until completion — your progress is auto-saved.
         </div>
       </div>
     ) : null
