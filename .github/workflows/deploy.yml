@@ -37,15 +37,47 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USERNAME: ${{ secrets.VPS_USERNAME }}
           VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq sshpass
           SSH_OPTS="-o StrictHostKeyChecking=no -o ConnectTimeout=30 -o ServerAliveInterval=15 -p 22"
           SCP_OPTS="-o StrictHostKeyChecking=no -o ConnectTimeout=30 -P 22"
 
+          SMTP_USER_B64=$(printf '%s' "$SMTP_USER" | base64 -w0)
+          SMTP_PASS_B64=$(printf '%s' "$SMTP_PASS" | base64 -w0)
+
+          cat > /tmp/remote_deploy.sh <<'REMOTESCRIPT'
+          set -e
+          SMTP_USER_B64="$1"
+          SMTP_PASS_B64="$2"
+          tar -xzf /tmp/deploy_bundle.tar.gz -C /opt/project-ai/app
+          rm -f /tmp/deploy_bundle.tar.gz
+          if [ -n "$SMTP_USER_B64" ] && [ -n "$SMTP_PASS_B64" ]; then
+            SMTP_USER_B64="$SMTP_USER_B64" SMTP_PASS_B64="$SMTP_PASS_B64" python3 - <<'PY'
+          import base64, os, re
+          path = '/opt/project-ai/app/api/config.php'
+          u = base64.b64decode(os.environ['SMTP_USER_B64']).decode('utf-8').replace("'", "\\'")
+          p = base64.b64decode(os.environ['SMTP_PASS_B64']).decode('utf-8').replace("'", "\\'")
+          with open(path, 'r', encoding='utf-8') as f:
+              txt = f.read()
+          txt = re.sub(r"define\('SMTP_USER',\s*'.*?'\);", lambda m: f"define('SMTP_USER', '{u}');", txt)
+          txt = re.sub(r"define\('SMTP_PASS',\s*'.*?'\);", lambda m: f"define('SMTP_PASS', '{p}');", txt)
+          txt = re.sub(r"define\('SMTP_FROM_NAME',\s*'.*?'\);", "define('SMTP_FROM_NAME', 'Rademics Project AI');", txt)
+          with open(path, 'w', encoding='utf-8') as f:
+              f.write(txt)
+          print('SMTP config updated safely.')
+          PY
+          fi
+          cd /opt/project-ai/app
+          docker compose up -d --build
+          docker image prune -f
+          REMOTESCRIPT
+
           for attempt in 1 2 3; do
             echo "Deploy attempt $attempt of 3..."
-            if sshpass -p "$VPS_PASSWORD" scp $SCP_OPTS /tmp/deploy_bundle.tar.gz "${VPS_USERNAME}@${VPS_HOST}:/tmp/deploy_bundle.tar.gz"; then
-              if sshpass -p "$VPS_PASSWORD" ssh $SSH_OPTS "${VPS_USERNAME}@${VPS_HOST}" "set -e; tar -xzf /tmp/deploy_bundle.tar.gz -C /opt/project-ai/app; rm -f /tmp/deploy_bundle.tar.gz; cd /opt/project-ai/app; docker compose up -d --build; docker image prune -f"; then
+            if sshpass -p "$VPS_PASSWORD" scp $SCP_OPTS /tmp/deploy_bundle.tar.gz /tmp/remote_deploy.sh "${VPS_USERNAME}@${VPS_HOST}:/tmp/"; then
+              if sshpass -p "$VPS_PASSWORD" ssh $SSH_OPTS "${VPS_USERNAME}@${VPS_HOST}" "bash /tmp/remote_deploy.sh '$SMTP_USER_B64' '$SMTP_PASS_B64'; rm -f /tmp/remote_deploy.sh"; then
                 echo "Deploy succeeded on attempt $attempt!"
                 exit 0
               fi
