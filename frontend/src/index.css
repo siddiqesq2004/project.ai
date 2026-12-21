@@ -567,6 +567,15 @@ select:focus-visible {
   height: 28px;
   border-radius: var(--r-sm);
   object-fit: contain;
+  transition: background-color 160ms var(--ease), padding 160ms var(--ease);
+}
+
+[data-theme="light"] .nav-brand-img,
+[data-theme="light"] img[src="/logo.png"] {
+  background: #1f1b16;
+  padding: 3px;
+  border-radius: 7px;
+  box-sizing: border-box;
 }
 
 .nav-brand-title {
