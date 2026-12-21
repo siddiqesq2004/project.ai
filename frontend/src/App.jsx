@@ -1056,20 +1056,11 @@ function App() {
           {phases.map((p, s) => {
             const isDone = step > s;
             const isCurrent = step === s;
-            const isClickable = s <= step;
             return (
               <React.Fragment key={s}>
-                <button
-                  type="button"
-                  className={`studio-rail-step ${isDone ? 'done' : ''} ${isCurrent ? 'current' : ''} ${isClickable ? 'clickable' : 'locked'}`}
-                  onClick={() => {
-                    if (isClickable) {
-                      setLoading(false);
-                      setLoadingTarget(null);
-                      setStep(s);
-                    }
-                  }}
-                  disabled={!isClickable}
+                <div
+                  className={`studio-rail-step ${isDone ? 'done' : ''} ${isCurrent ? 'current' : ''} ${!isDone && !isCurrent ? 'locked' : ''}`}
+                  aria-current={isCurrent ? 'step' : undefined}
                 >
                   <span className={`studio-rail-node ${isDone ? 'done' : ''} ${isCurrent ? 'current' : ''}`}>
                     {isDone ? <CheckCircle size={13} strokeWidth={2} /> : s + 1}
@@ -1080,7 +1071,7 @@ function App() {
                       {isDone ? 'Done' : isCurrent ? 'In progress' : p.meta}
                     </span>
                   </span>
-                </button>
+                </div>
                 {s < phases.length - 1 && (
                   <div className={`studio-rail-arrow ${step > s ? 'active' : ''}`} aria-hidden="true">
                     <span className="studio-rail-line" />
@@ -2587,11 +2578,9 @@ function App() {
           .studio-rail-title { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); padding: 0 8px 12px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
           .studio-rail-steps { display: flex; flex-direction: column; }
 
-          .studio-rail-step { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border-radius: var(--r-md); border: 1px solid transparent; background: transparent; text-align: left; font-family: var(--font-sans); transition: background-color 140ms var(--ease), border-color 140ms var(--ease); }
-          .studio-rail-step.clickable { cursor: pointer; }
-          .studio-rail-step.clickable:hover { background: var(--bg-raised); }
+          .studio-rail-step { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border-radius: var(--r-md); border: 1px solid transparent; background: transparent; text-align: left; font-family: var(--font-sans); cursor: default; user-select: none; }
           .studio-rail-step.current { background: var(--accent-soft); border-color: var(--accent-border); }
-          .studio-rail-step.locked { opacity: 0.55; cursor: not-allowed; }
+          .studio-rail-step.locked { opacity: 0.55; }
 
           .studio-rail-node { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 12px; font-weight: 500; flex-shrink: 0; background: var(--bg-raised); border: 1px solid var(--border-strong); color: var(--text-muted); }
           .studio-rail-node.done { background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
