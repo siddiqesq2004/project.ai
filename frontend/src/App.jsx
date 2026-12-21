@@ -1000,30 +1000,65 @@ function App() {
   };
 
   const StepIndicator = () => {
-    const phaseNames = ["Project Setup", "Problem ID", "Methodology", "Result Graphs", "Review & Doc"];
+    const phases = [
+      { title: "Project Setup", meta: "Title & domain" },
+      { title: "Problem ID", meta: "Research gaps" },
+      { title: "Methodology", meta: "Approach & flow" },
+      { title: "Result Graphs", meta: "Simulation & plots" },
+      { title: "Review & Doc", meta: "Edit & export" }
+    ];
     return (
-      <div className="step-indicator-container">
-        <div className="step-indicator">
-          {[0, 1, 2, 3, 4].map((s) => (
-            <React.Fragment key={s}>
-              <div 
-                className="step-dot-wrapper"
-                onClick={() => { if (s <= step) { setLoading(false); setStep(s); } }}
-                style={{ cursor: s <= step ? 'pointer' : 'not-allowed' }}
-                title={phaseNames[s]}
-              >
-                <div className={`step-dot ${step >= s ? 'active' : ''} ${step === s ? 'current' : ''} ${s <= step ? 'clickable' : ''}`}>
-                  {step > s ? <CheckCircle size={14} /> : s + 1}
-                </div>
-                <span className={`step-label ${step >= s ? 'active' : ''} ${step === s ? 'current' : ''}`}>
-                  {phaseNames[s]}
-                </span>
-              </div>
-              {s < 4 && <div className={`step-line ${step > s ? 'active' : ''}`}></div>}
-            </React.Fragment>
-          ))}
+      <aside className="studio-rail" aria-label="Research workflow phases">
+        <div className="studio-rail-title">Workflow</div>
+        <div className="studio-rail-steps">
+          {phases.map((p, s) => {
+            const isDone = step > s;
+            const isCurrent = step === s;
+            const isClickable = s <= step;
+            return (
+              <React.Fragment key={s}>
+                <button
+                  type="button"
+                  className={`studio-rail-step ${isDone ? 'done' : ''} ${isCurrent ? 'current' : ''} ${isClickable ? 'clickable' : 'locked'}`}
+                  onClick={() => {
+                    if (isClickable) {
+                      setLoading(false);
+                      setLoadingTarget(null);
+                      setStep(s);
+                    }
+                  }}
+                  disabled={!isClickable}
+                >
+                  <span className={`studio-rail-node ${isDone ? 'done' : ''} ${isCurrent ? 'current' : ''}`}>
+                    {isDone ? <CheckCircle size={13} strokeWidth={2} /> : s + 1}
+                  </span>
+                  <span className="studio-rail-text">
+                    <span className="studio-rail-name">{p.title}</span>
+                    <span className="studio-rail-status">
+                      {isDone ? 'Done' : isCurrent ? 'In progress' : p.meta}
+                    </span>
+                  </span>
+                </button>
+                {s < phases.length - 1 && (
+                  <div className={`studio-rail-arrow ${step > s ? 'active' : ''}`} aria-hidden="true">
+                    <span className="studio-rail-line" />
+                    <span className="studio-rail-arrowhead">↓</span>
+                  </div>
+                )}
+              </React.Fragment>
+            );
+          })}
         </div>
-      </div>
+        <div className="studio-rail-footer">
+          <div className="studio-rail-progress-label">
+            <span>Phase</span>
+            <span className="font-mono tabular-nums">{String(step + 1).padStart(2, '0')} / 05</span>
+          </div>
+          <div className="studio-rail-progress-track">
+            <div className="studio-rail-progress-fill" style={{ width: `${((step + 1) / 5) * 100}%` }} />
+          </div>
+        </div>
+      </aside>
     );
   };
 
@@ -1993,33 +2028,22 @@ function App() {
         {/* --- SCENE 4: MAIN PROJECT GENERATOR (STEPPER) --- */}
         {user && isGenerating && (
           <div className="generator-wrapper">
-            <header style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: '4rem', position: 'relative' }}>
-              {/* Back to Dashboard Header Button with Auto-Save */}
-              <button 
-                onClick={async () => {
-                  if (formData.title && formData.title.trim()) {
-                    await handleSaveChanges();
-                  }
-                  setLoading(false); 
-                  setIsGenerating(false); 
-                  loadProjects(); 
-                }} 
-                className="btn-back-dashboard"
-              >
-                <ArrowLeft size={16} /> Save & Exit to Dashboard
-              </button>
-
-              <div style={{ marginBottom: '1rem', display: 'inline-flex', alignItems: 'center', gap: 12 }}>
-                <img 
-                  src="/logo.png" 
-                  alt="Project AI Studio" 
-                  style={{ 
-                    width: '40px', 
-                    height: '40px', 
-                    objectFit: 'contain',
-                    borderRadius: '8px'
-                  }} 
+            <header className="studio-topbar">
+              <div className="studio-topbar-brand">
+                <img
+                  src="/logo.png"
+                  alt="Project AI Studio"
+                  style={{ width: '32px', height: '32px', objectFit: 'contain', borderRadius: '7px' }}
                 />
+                <div>
+                  <h1 className="studio-topbar-title">Project AI Studio</h1>
+                  {formData.title && (
+                    <div className="studio-topbar-subtitle">{formData.title}</div>
+                  )}
+                </div>
+              </div>
+
+              <div className="studio-topbar-actions">
                 <button
                   type="button"
                   onClick={toggleTheme}
@@ -2029,27 +2053,28 @@ function App() {
                 >
                   {theme === 'dark' ? <Sun size={16} strokeWidth={1.5} /> : <Moon size={16} strokeWidth={1.5} />}
                 </button>
+                <button
+                  onClick={async () => {
+                    if (formData.title && formData.title.trim()) {
+                      await handleSaveChanges();
+                    }
+                    setLoading(false);
+                    setLoadingTarget(null);
+                    setIsGenerating(false);
+                    loadProjects();
+                  }}
+                  className="btn-secondary"
+                  style={{ height: 36, padding: '0 14px', fontSize: 13 }}
+                >
+                  <ArrowLeft size={15} strokeWidth={1.5} /> Save & exit
+                </button>
               </div>
-              
-              <motion.h1 
-                initial={{ opacity: 0, y: -8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.3 }}
-                style={{ 
-                  fontSize: 'clamp(28px, 3.6vw, 40px)', 
-                  fontWeight: 500, 
-                  color: 'var(--text-heading)',
-                  letterSpacing: '-0.025em',
-                  lineHeight: 1.15,
-                  textAlign: 'center'
-                }}
-              >
-                Project AI Studio
-              </motion.h1>
-              <StepIndicator />
             </header>
 
-            <AnimatePresence mode="wait">
+            <div className="studio-layout">
+              <StepIndicator />
+              <div className="studio-main">
+                <AnimatePresence mode="wait">
               {step === 0 && (
                 <motion.div 
                   key="step0"
@@ -2487,7 +2512,9 @@ function App() {
                   </div>
                 </motion.div>
               )}
-            </AnimatePresence>
+                </AnimatePresence>
+              </div>
+            </div>
           </div>
         )}
 
@@ -2496,19 +2523,55 @@ function App() {
 
           .container { max-width: 1200px; margin: 0 auto; padding: 32px 24px 96px; position: relative; z-index: 1; }
 
-          /* Stepper */
-          .step-indicator-container { display: flex; justify-content: center; margin: 28px 0 36px; width: 100%; }
-          .step-indicator { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; max-width: 640px; }
-          .step-dot-wrapper { display: flex; flex-direction: column; align-items: center; position: relative; width: 32px; height: 32px; }
-          .step-dot { width: 32px; height: 32px; border-radius: 50%; background: var(--bg-raised); border: 1px solid var(--border-strong); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 500; color: var(--text-muted); transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease); z-index: 2; }
-          .step-dot.clickable:hover { border-color: var(--accent); color: var(--text-heading); }
-          .step-dot.active { background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
-          .step-dot.current { background: var(--btn-primary-bg); border-color: var(--btn-primary-bg); color: var(--btn-primary-text); }
-          .step-line { height: 1px; flex-grow: 1; min-width: 24px; max-width: 84px; background: var(--border-strong); z-index: 1; }
-          .step-line.active { background: var(--accent); }
-          .step-label { font-size: 12px; font-weight: 400; color: var(--text-muted); text-align: center; white-space: nowrap; position: absolute; top: 40px; left: 50%; transform: translateX(-50%); pointer-events: none; }
-          .step-label.active { color: var(--text-dim); }
-          .step-label.current { color: var(--text-heading); font-weight: 500; }
+          /* Studio Topbar + Left Vertical Flow Rail (Option 1) */
+          .studio-topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-bottom: 20px; margin-bottom: 24px; border-bottom: 1px solid var(--border); }
+          .studio-topbar-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+          .studio-topbar-title { font-size: 20px; font-weight: 500; color: var(--text-heading); letter-spacing: -0.02em; line-height: 1.2; margin: 0; }
+          .studio-topbar-subtitle { font-size: 13px; color: var(--text-muted); margin-top: 2px; max-width: 480px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+          .studio-topbar-actions { display: flex; align-items: center; gap: 8px; }
+
+          .studio-layout { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 24px; align-items: start; }
+          .studio-main { min-width: 0; }
+
+          .studio-rail { position: sticky; top: 24px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r-xl); padding: 20px 16px; box-shadow: var(--card-shadow); }
+          .studio-rail-title { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); padding: 0 8px 12px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+          .studio-rail-steps { display: flex; flex-direction: column; }
+
+          .studio-rail-step { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border-radius: var(--r-md); border: 1px solid transparent; background: transparent; text-align: left; font-family: var(--font-sans); transition: background-color 140ms var(--ease), border-color 140ms var(--ease); }
+          .studio-rail-step.clickable { cursor: pointer; }
+          .studio-rail-step.clickable:hover { background: var(--bg-raised); }
+          .studio-rail-step.current { background: var(--accent-soft); border-color: var(--accent-border); }
+          .studio-rail-step.locked { opacity: 0.55; cursor: not-allowed; }
+
+          .studio-rail-node { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 12px; font-weight: 500; flex-shrink: 0; background: var(--bg-raised); border: 1px solid var(--border-strong); color: var(--text-muted); }
+          .studio-rail-node.done { background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
+          .studio-rail-node.current { background: var(--btn-primary-bg); border-color: var(--btn-primary-bg); color: var(--btn-primary-text); }
+
+          .studio-rail-text { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+          .studio-rail-name { font-size: 13px; font-weight: 500; color: var(--text-heading); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+          .studio-rail-status { font-size: 12px; color: var(--text-muted); line-height: 1.2; }
+          .studio-rail-step.current .studio-rail-status { color: var(--accent-text); }
+
+          .studio-rail-arrow { display: flex; flex-direction: column; align-items: center; width: 24px; margin-left: 8px; padding: 2px 0; color: var(--text-muted); line-height: 1; }
+          .studio-rail-arrow.active { color: var(--accent-text); }
+          .studio-rail-line { width: 1px; height: 10px; background: currentColor; opacity: 0.45; }
+          .studio-rail-arrowhead { font-family: var(--font-mono); font-size: 11px; margin-top: -2px; }
+
+          .studio-rail-footer { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+          .studio-rail-progress-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); margin-bottom: 8px; }
+          .studio-rail-progress-track { width: 100%; height: 4px; background: var(--border); border-radius: 4px; overflow: hidden; }
+          .studio-rail-progress-fill { height: 100%; background: var(--accent); border-radius: 4px; transition: width 240ms var(--ease); }
+
+          @media (max-width: 860px) {
+            .studio-layout { grid-template-columns: 1fr; }
+            .studio-rail { position: static; padding: 14px; }
+            .studio-rail-steps { flex-direction: row; overflow-x: auto; gap: 4px; padding-bottom: 4px; }
+            .studio-rail-step { width: auto; flex-shrink: 0; }
+            .studio-rail-arrow { flex-direction: row; width: auto; margin: 0 2px; align-self: center; }
+            .studio-rail-line { display: none; }
+            .studio-rail-arrowhead { transform: rotate(-90deg); }
+            .studio-rail-footer { display: none; }
+          }
 
           /* Auth Modal */
           .auth-portal-wrapper { display: flex; justify-content: center; align-items: center; min-height: 80vh; padding: 16px; }
