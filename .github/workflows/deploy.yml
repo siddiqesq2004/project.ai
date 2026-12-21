@@ -41,7 +41,7 @@ jobs:
           username: ${{ secrets.VPS_USERNAME }}
           password: ${{ secrets.VPS_PASSWORD }}
           port: 22
-          source: "api/get_phase_data.php"
+          source: "api/get_phase_data.php,api/generate_chapter.php"
           target: "/opt/project-ai/app/"
 
       - name: Rebuild and restart Docker container on VPS

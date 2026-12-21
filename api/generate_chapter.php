@@ -36,14 +36,15 @@ Chapter Name: $chapterName
 
 INSTRUCTIONS:
 1. Write 5-6 comprehensive paragraphs of technical, academic content.
-2. Format the content using only <p> tags.
-3. Return ONLY a valid JSON object. Do not include any explanation or markdown formatting.
-4. The JSON must have exactly two keys: 'heading' and 'content'.";
+2. Format the content using <p> tags (you may use <sub> and <sup> for chemical formulas, exponents, and SI units like m/s<sup>2</sup>, CO<sub>2</sub>, W/m<sup>2</sup>, O(n<sup>2</sup>)).
+3. Use proper Unicode symbols for ALL math, Greek letters, Ohm, micro, and SI units (e.g., Ω, µ, µs, µF, °C, ±, ≤, ≥, ≠, ≈, ×, ÷, ∑, ∫, √, ∞, α, β, γ, Δ, λ, θ, σ, π, η, ω, →). Do NOT output raw LaTeX backslashes like \\Omega, \\mu, or \\frac{a}{b}.
+4. Return ONLY a valid JSON object. Do not include any explanation or markdown formatting.
+5. The JSON must have exactly two keys: 'heading' and 'content'.";
 
 $userPrompt = "Generate the JSON for the chapter: $chapterName";
 
 $data = [
-    "model" => "claude-sonnet-4-20250514",
+    "model" => defined('CLAUDE_MODEL') ? CLAUDE_MODEL : "claude-haiku-4-5-20251001",
     "max_tokens" => 8192,
     "system" => $systemPrompt,
     "messages" => [

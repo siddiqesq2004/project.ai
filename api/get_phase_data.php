@@ -34,7 +34,7 @@ function callClaude($prompt, $apiKey, $email, $logAction, $maxRetries = 3, $maxT
     $data = [
         "model" => defined('CLAUDE_MODEL') ? CLAUDE_MODEL : "claude-haiku-4-5-20251001",
         "max_tokens" => $maxTokens,
-        "system" => "You are a strict JSON API. Return ONLY a single valid, properly escaped raw JSON object. Do not wrap in markdown code fences or include any prose outside the JSON.",
+        "system" => "You are a strict JSON API. Return ONLY a single valid, properly escaped raw JSON object. Do not wrap in markdown code fences or include any prose outside the JSON. Use proper Unicode symbols for math, Greek letters, Ohm, micro, and SI units (Ω, µ, °C, ±, ≤, ≥, ≠, ≈, ×, ÷, ∑, ∫, √, ∞, α, β, γ, Δ, λ, θ, σ, π, η, ω, →, m/s², kg·m/s²) instead of raw LaTeX backslashes.",
         "messages" => [["role" => "user", "content" => $prompt]]
     ];
 

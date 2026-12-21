@@ -110,6 +110,48 @@ const processUploadedImage = (file) => {
   });
 };
 
+// Converts stray LaTeX math/unit tokens into crisp Unicode & HTML for Document Preview
+const formatScientificHtml = (raw) => {
+  if (!raw || typeof raw !== 'string') return raw || '';
+  return raw
+    .replace(/\\Omega|\\ohm\b/g, 'Ω')
+    .replace(/\\mu\b/g, 'µ')
+    .replace(/\\alpha\b/g, 'α')
+    .replace(/\\beta\b/g, 'β')
+    .replace(/\\gamma\b/g, 'γ')
+    .replace(/\\Gamma\b/g, 'Γ')
+    .replace(/\\delta\b/g, 'δ')
+    .replace(/\\Delta\b/g, 'Δ')
+    .replace(/\\epsilon\b/g, 'ε')
+    .replace(/\\theta\b/g, 'θ')
+    .replace(/\\lambda\b/g, 'λ')
+    .replace(/\\sigma\b/g, 'σ')
+    .replace(/\\Sigma\b/g, 'Σ')
+    .replace(/\\pi\b/g, 'π')
+    .replace(/\\eta\b/g, 'η')
+    .replace(/\\omega\b/g, 'ω')
+    .replace(/\\phi\b/g, 'φ')
+    .replace(/\\rho\b/g, 'ρ')
+    .replace(/\\tau\b/g, 'τ')
+    .replace(/\\pm\b/g, '±')
+    .replace(/\\leq|\\le\b/g, '≤')
+    .replace(/\\geq|\\ge\b/g, '≥')
+    .replace(/\\neq|\\ne\b/g, '≠')
+    .replace(/\\approx\b/g, '≈')
+    .replace(/\\times\b/g, '×')
+    .replace(/\\div\b/g, '÷')
+    .replace(/\\infty\b/g, '∞')
+    .replace(/\\sum\b/g, '∑')
+    .replace(/\\int\b/g, '∫')
+    .replace(/\\sqrt\b/g, '√')
+    .replace(/\\partial\b/g, '∂')
+    .replace(/\\rightarrow|\\to\b/g, '→')
+    .replace(/\^?\{\\circ\}|\\degree\b|\\deg\b/g, '°')
+    .replace(/\\mathrm\{([^}]+)\}/g, '$1')
+    .replace(/\\text\{([^}]+)\}/g, '$1')
+    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1 / $2)');
+};
+
 function App() {
   // Navigation & View States: Always default to 'landing' when searched or clicked!
   const [currentView, setCurrentView] = useState('landing'); // 'landing' | 'studio'
@@ -2427,16 +2469,22 @@ function App() {
                       <div className="preview-modal-overlay" onClick={() => setShowPreviewModal(false)}>
                         <div className="preview-modal-content" onClick={e => e.stopPropagation()}>
                           <div className="preview-modal-header">
-                            <h3 style={{ color: '#0f172a', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}><Eye size={24} color="var(--accent)" /> Document Preview</h3>
-                            <button onClick={() => setShowPreviewModal(false)}><X size={24} /></button>
+                            <h3 style={{ color: '#0f172a', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}><Eye size={20} color="#a66511" /> Document Preview</h3>
+                            <button
+                              onClick={() => setShowPreviewModal(false)}
+                              style={{ background: '#e2e8f0', border: 'none', borderRadius: '6px', color: '#0f172a', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                              aria-label="Close document preview"
+                            >
+                              <X size={18} />
+                            </button>
                           </div>
                           <div className="preview-document-body">
-                            <h1 style={{ textAlign: 'center', marginBottom: '2rem', fontWeight: 'bold' }}>{formData.title}</h1>
-                            <h2 style={{ marginBottom: '1rem', textAlign: 'center', fontWeight: 'bold' }}>ABSTRACT</h2>
-                            <div dangerouslySetInnerHTML={{ __html: generatedContent.abstract || 'N/A' }} style={{ marginBottom: '2rem', textAlign: 'justify' }} />
+                            <h1 style={{ textAlign: 'center', marginBottom: '2rem', fontWeight: 'bold', color: '#0f172a' }}>{formData.title}</h1>
+                            <h2 style={{ marginBottom: '1rem', textAlign: 'center', fontWeight: 'bold', color: '#0f172a' }}>ABSTRACT</h2>
+                            <div dangerouslySetInnerHTML={{ __html: formatScientificHtml(generatedContent.abstract || 'N/A') }} style={{ marginBottom: '2rem', textAlign: 'justify', color: '#1e293b' }} />
                             
-                            <div className="preview-page-break-indicator">PAGE BREAK</div>
-                            <h2 style={{ marginBottom: '1rem', textAlign: 'center', fontWeight: 'bold' }}>LIST OF FIGURES</h2>
+                            <div className="preview-page-break-indicator" />
+                            <h2 style={{ marginBottom: '1rem', textAlign: 'center', fontWeight: 'bold', color: '#0f172a' }}>LIST OF FIGURES</h2>
                             <table style={{ width: '100%', marginBottom: '2rem', fontSize: '12pt', borderCollapse: 'collapse' }}>
                               <thead>
                                 <tr>
@@ -2458,10 +2506,10 @@ function App() {
 
                             {generatedContent.sections.map((sec, i) => (
                               <div key={i} style={{ marginBottom: '4rem' }}>
-                                <div className="preview-page-break-indicator">PAGE BREAK</div>
-                                <h3 style={{ textAlign: 'center', fontWeight: 'normal', fontSize: '1.2rem', marginBottom: '5px', marginTop: '2rem' }}>CHAPTER {i + 1}</h3>
-                                <h2 style={{ textAlign: 'center', marginBottom: '2rem', textTransform: 'uppercase' }}>{sec.heading}</h2>
-                                <div dangerouslySetInnerHTML={{ __html: sec.content }} className="ql-editor" style={{ padding: 0, textAlign: 'justify' }} />
+                                <div className="preview-page-break-indicator" />
+                                <h3 style={{ textAlign: 'center', fontWeight: 'normal', fontSize: '1.1rem', marginBottom: '5px', marginTop: '2rem', color: '#475569' }}>CHAPTER {i + 1}</h3>
+                                <h2 style={{ textAlign: 'center', marginBottom: '2rem', textTransform: 'uppercase', color: '#0f172a', fontWeight: 'bold' }}>{sec.heading}</h2>
+                                <div dangerouslySetInnerHTML={{ __html: formatScientificHtml(sec.content) }} className="ql-editor" style={{ padding: 0, textAlign: 'justify', color: '#1e293b' }} />
                                 
                                 {sec.heading.toLowerCase().includes('result') && (
                                   <div style={{ marginTop: '2rem' }}>
@@ -2723,7 +2771,17 @@ function App() {
           .preview-modal-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); z-index: 1200; display: flex; justify-content: center; align-items: center; padding: 20px 16px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); overflow-y: auto; }
           .preview-modal-content { background: #ffffff; width: 100%; max-width: 900px; max-height: 90vh; border-radius: var(--r-xl); overflow: hidden; display: flex; flex-direction: column; border: 1px solid var(--border); box-shadow: var(--shadow-modal); }
           .preview-modal-header { padding: 16px 24px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; }
-          .preview-document-body { padding: 40px; overflow-y: auto; color: #1e293b; background: #ffffff; font-family: "Georgia", serif; line-height: 1.65; }
+          .preview-document-body { padding: 40px; overflow-y: auto; color: #1e293b !important; background: #ffffff !important; font-family: "Georgia", serif; line-height: 1.7; }
+          .preview-document-body h1, .preview-document-body h2, .preview-document-body h3, .preview-document-body h4, .preview-document-body h5, .preview-document-body h6 { color: #0f172a !important; font-family: "Georgia", serif; }
+          .preview-document-body p, .preview-document-body li, .preview-document-body td, .preview-document-body th, .preview-document-body span, .preview-document-body div { color: #1e293b; }
+          .preview-document-body p { margin-bottom: 14px; color: #1e293b !important; }
+          .preview-document-body sub, .preview-document-body sup { font-size: 0.72em; line-height: 0; position: relative; vertical-align: baseline; }
+          .preview-document-body sup { top: -0.45em; }
+          .preview-document-body sub { bottom: -0.25em; }
+          .preview-document-body code { background: #f1f5f9; color: #0f172a !important; padding: 2px 5px; border-radius: 4px; font-family: var(--font-mono); font-size: 0.9em; }
+          .preview-document-body table { width: 100%; border-collapse: collapse; margin: 16px 0; }
+          .preview-document-body th, .preview-document-body td { border-bottom: 1px solid #cbd5e1; padding: 8px 10px; color: #1e293b !important; }
+          .preview-document-body th { color: #0f172a !important; font-weight: 600; }
 
           .btn-add-chapter { display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--btn-primary-bg); color: var(--btn-primary-text); border: none; padding: 12px 20px; border-radius: var(--r-md); cursor: pointer; font-family: var(--font-sans); font-weight: 500; font-size: 14px; transition: background-color 140ms var(--ease); }
           .btn-add-chapter:hover { background: var(--btn-primary-hover); }
