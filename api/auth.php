@@ -6,6 +6,7 @@ header("Content-Type: application/json");
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') exit(0);
 
+require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/mailer.php';
 
@@ -15,14 +16,45 @@ $input = json_decode($inputJSON, true);
 $action = $input['action'] ?? '';
 $clientIp = JsonDB::getClientIp();
 
+function verifyTurnstileToken(string $token, string $ip): array {
+    $secret = defined('TURNSTILE_SECRET_KEY') ? trim(TURNSTILE_SECRET_KEY) : '';
+    if (empty($secret)) {
+        // Not configured yet — skip enforcement so existing auth keeps working until secret is added
+        return ['success' => true, 'skipped' => true];
+    }
+    if (empty($token)) {
+        return ['success' => false, 'error' => 'Please complete the security verification check.'];
+    }
+    $ch = curl_init('https://challenges.cloudflare.com/turnstile/v0/siteverify');
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_POST, true);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+    curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query([
+        'secret' => $secret,
+        'response' => $token,
+        'remoteip' => $ip
+    ]));
+    $resp = curl_exec($ch);
+    curl_close($ch);
+    if (!$resp) {
+        return ['success' => false, 'error' => 'Security verification service unreachable. Please try again.'];
+    }
+    $data = json_decode($resp, true);
+    if (is_array($data) && !empty($data['success'])) {
+        return ['success' => true];
+    }
+    return ['success' => false, 'error' => 'Security verification failed or expired. Please try again.'];
+}
+
 if ($action === 'signup') {
     $name = trim($input['name'] ?? '');
     $email = trim($input['email'] ?? '');
     $password = $input['password'] ?? '';
     $captchaAnswer = trim($input['captcha_answer'] ?? '');
     $captchaInput = trim($input['captcha_input'] ?? '');
+    $turnstileToken = trim($input['turnstile_token'] ?? '');
 
-    if (empty($name) || empty($email) || empty($password) || $captchaInput === '') {
+    if (empty($name) || empty($email) || empty($password)) {
         echo json_encode(["error" => "All registration fields are mandatory."]);
         exit;
     }
@@ -32,9 +64,18 @@ if ($action === 'signup') {
         exit;
     }
 
-    if ($captchaInput !== $captchaAnswer) {
-        echo json_encode(["error" => "Incorrect security CAPTCHA answer. Please try again."]);
+    $turnstileRes = verifyTurnstileToken($turnstileToken, $clientIp);
+    if (!$turnstileRes['success']) {
+        echo json_encode(["error" => $turnstileRes['error']]);
         exit;
+    }
+
+    // Fallback math CAPTCHA check only when Turnstile secret is not yet configured
+    if (!empty($turnstileRes['skipped'])) {
+        if ($captchaInput === '' || $captchaInput !== $captchaAnswer) {
+            echo json_encode(["error" => "Incorrect security CAPTCHA answer. Please try again."]);
+            exit;
+        }
     }
 
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -151,9 +192,16 @@ if ($action === 'signup') {
 } elseif ($action === 'login') {
     $email = trim($input['email'] ?? '');
     $password = $input['password'] ?? '';
+    $turnstileToken = trim($input['turnstile_token'] ?? '');
 
     if (empty($email) || empty($password)) {
         echo json_encode(["error" => "Email and password are required."]);
+        exit;
+    }
+
+    $turnstileRes = verifyTurnstileToken($turnstileToken, $clientIp);
+    if (!$turnstileRes['success']) {
+        echo json_encode(["error" => $turnstileRes['error']]);
         exit;
     }
 

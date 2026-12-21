@@ -152,6 +152,61 @@ const formatScientificHtml = (raw) => {
     .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1 / $2)');
 };
 
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || '';
+
+function TurnstileWidget({ siteKey, theme, resetKey, onVerify, onExpire }) {
+  const containerRef = React.useRef(null);
+  const widgetIdRef = React.useRef(null);
+
+  useEffect(() => {
+    if (!siteKey || !containerRef.current) return;
+    let cancelled = false;
+    let pollId = null;
+
+    const renderWidget = () => {
+      if (cancelled || !containerRef.current || !window.turnstile) return;
+      if (widgetIdRef.current !== null) {
+        try { window.turnstile.remove(widgetIdRef.current); } catch {}
+        widgetIdRef.current = null;
+      }
+      widgetIdRef.current = window.turnstile.render(containerRef.current, {
+        sitekey: siteKey,
+        theme: theme === 'dark' ? 'dark' : 'light',
+        callback: (token) => onVerify(token),
+        'expired-callback': () => onExpire(),
+        'error-callback': () => onExpire()
+      });
+    };
+
+    if (window.turnstile) {
+      renderWidget();
+    } else {
+      pollId = setInterval(() => {
+        if (window.turnstile) {
+          clearInterval(pollId);
+          renderWidget();
+        }
+      }, 250);
+    }
+
+    return () => {
+      cancelled = true;
+      if (pollId) clearInterval(pollId);
+      if (widgetIdRef.current !== null && window.turnstile) {
+        try { window.turnstile.remove(widgetIdRef.current); } catch {}
+        widgetIdRef.current = null;
+      }
+    };
+  }, [siteKey, theme, resetKey]);
+
+  if (!siteKey) return null;
+  return (
+    <div style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: 14, minHeight: 65 }}>
+      <div ref={containerRef} />
+    </div>
+  );
+}
+
 function App() {
   // Navigation & View States: Supports dedicated /login and /register pages
   const [currentView, setCurrentView] = useState(() => {
@@ -228,6 +283,8 @@ function App() {
   const [verifyCode, setVerifyCode] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   useEffect(() => {
     let timer;
@@ -408,14 +465,21 @@ function App() {
   // Auth Handler
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
-    if (!authForm.email || !authForm.password || (authMode === 'signup' && (!authForm.name || !authForm.captchaInput))) {
+    const useTurnstile = Boolean(TURNSTILE_SITE_KEY);
+
+    if (!authForm.email || !authForm.password || (authMode === 'signup' && (!authForm.name || (!useTurnstile && !authForm.captchaInput)))) {
       toast.error('Please fill in all required fields.');
       return;
     }
 
-    if (authMode === 'signup') {
+    if (useTurnstile && !turnstileToken) {
+      toast.error('Please complete the Cloudflare security check.');
+      return;
+    }
+
+    if (!useTurnstile && authMode === 'signup') {
       if (authForm.captchaInput.trim() !== captcha.answer) {
-        toast.error('Incorrect CAPTCHA answer. Please try again!');
+        toast.error('Incorrect CAPTCHA answer. Please try again.');
         generateCaptcha();
         return;
       }
@@ -429,7 +493,8 @@ function App() {
         email: authForm.email,
         password: authForm.password,
         captcha_answer: captcha.answer,
-        captcha_input: authForm.captchaInput
+        captcha_input: authForm.captchaInput,
+        turnstile_token: turnstileToken
       });
 
       // Handle server requesting email verification OTP
@@ -438,6 +503,8 @@ function App() {
         setVerifyEmail(res.data.email || authForm.email);
         setVerifyCode('');
         setResendCooldown(60);
+        setTurnstileToken('');
+        setTurnstileResetKey((k) => k + 1);
         if (res.data.error) {
           toast(res.data.error, { icon: <Mail size={16} strokeWidth={1.5} />, duration: 5000 });
         } else {
@@ -457,10 +524,14 @@ function App() {
       
       // Reset form
       setAuthForm({ name: '', email: '', password: '', captchaInput: '' });
+      setTurnstileToken('');
+      setTurnstileResetKey((k) => k + 1);
       setIsGenerating(false);
     } catch (err) {
       toast.error(err.message || 'Authentication failed.');
-      if (authMode === 'signup') generateCaptcha();
+      setTurnstileToken('');
+      setTurnstileResetKey((k) => k + 1);
+      if (!useTurnstile && authMode === 'signup') generateCaptcha();
     } finally {
       setLoading(false);
     }
@@ -1421,7 +1492,15 @@ function App() {
                         </div>
                       </div>
 
-                      {currentView === 'register' && (
+                      {TURNSTILE_SITE_KEY ? (
+                        <TurnstileWidget
+                          siteKey={TURNSTILE_SITE_KEY}
+                          theme={theme}
+                          resetKey={`${currentView}-${turnstileResetKey}`}
+                          onVerify={(tok) => setTurnstileToken(tok)}
+                          onExpire={() => setTurnstileToken('')}
+                        />
+                      ) : currentView === 'register' && (
                         <div className="input-group" style={{ marginBottom: 20 }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <label htmlFor="reg-captcha" style={{ margin: 0 }}>
