@@ -7,7 +7,7 @@ import {
   Italic, Underline, List, ArrowRight, Brain, Target, Image as ImageIcon,
   ChevronRight, Plus, User, Lock, Mail, LogOut, ArrowLeft, Search, 
   Shield, LayoutDashboard, Database, Cpu, CreditCard, Activity,
-  BookOpen, GitBranch, ShieldCheck, Sun, Moon, CheckCircle2, Play
+  BookOpen, GitBranch, ShieldCheck, Sun, Moon, CheckCircle2, Play, EyeOff
 } from 'lucide-react';
 import toast, { Toaster } from 'react-hot-toast';
 import LandingPage from './components/LandingPage';
@@ -225,6 +225,7 @@ function App() {
   const [verifyEmail, setVerifyEmail] = useState('');
   const [verifyCode, setVerifyCode] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     let timer;
@@ -1366,13 +1367,33 @@ function App() {
                           <Lock size={15} strokeWidth={1.5} className="auth-icon" />
                           <input
                             id="auth-password"
-                            type="password"
+                            type={showPassword ? 'text' : 'password'}
                             placeholder={currentView === 'register' ? 'Minimum 6 characters' : 'Enter password'}
                             minLength={currentView === 'register' ? 6 : undefined}
                             value={authForm.password}
                             onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
                             required
                           />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            title={showPassword ? 'Hide password' : 'Show password'}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              color: 'var(--text-muted)',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              padding: '4px',
+                              marginLeft: '6px',
+                              flexShrink: 0
+                            }}
+                          >
+                            {showPassword ? <EyeOff size={15} strokeWidth={1.5} /> : <Eye size={15} strokeWidth={1.5} />}
+                          </button>
                         </div>
                       </div>
 
@@ -2672,21 +2693,24 @@ function App() {
             .studio-rail-footer { display: none; }
           }
 
-          /* Split-Screen Dedicated Login & Register Pages */
-          .auth-split-page { display: grid; grid-template-columns: 1.05fr 1fr; min-height: 100vh; width: 100%; background: var(--bg-color); }
-          .auth-split-visual { position: relative; overflow: hidden; background: #0d0f15; min-height: 100vh; }
+          /* Split-Screen Dedicated Login & Register Pages (Viewport-fit, zoom-friendly) */
+          .auth-split-page { display: grid; grid-template-columns: 1.05fr 1fr; height: 100dvh; min-height: 100vh; max-height: 100dvh; width: 100%; background: var(--bg-color); overflow: hidden; }
+          .auth-split-visual { position: relative; overflow: hidden; background: #0d0f15; height: 100%; }
           .auth-split-img { width: 100%; height: 100%; object-fit: cover; display: block; }
-          .auth-split-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(9, 11, 16, 0.15) 0%, rgba(9, 11, 16, 0.35) 55%, rgba(9, 11, 16, 0.88) 100%); }
-          .auth-split-caption { position: absolute; left: 40px; right: 40px; bottom: 40px; z-index: 2; }
-          .auth-split-panel { display: flex; flex-direction: column; min-height: 100vh; padding: 24px 36px 40px; background: var(--bg-color); }
-          .auth-split-topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 32px; }
-          .auth-split-form-wrap { width: 100%; max-width: 420px; margin: auto; }
+          .auth-split-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(9, 11, 16, 0.12) 0%, rgba(9, 11, 16, 0.30) 48%, rgba(9, 11, 16, 0.90) 100%); }
+          .auth-split-caption { position: absolute; left: 32px; right: 32px; bottom: 28px; z-index: 2; }
+          .auth-split-panel { display: flex; flex-direction: column; height: 100%; padding: 18px 32px 24px; background: var(--bg-color); overflow-y: auto; }
+          .auth-split-topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; flex-shrink: 0; }
+          .auth-split-form-wrap { width: 100%; max-width: 400px; margin: auto; padding: 8px 0; }
+          .auth-split-form-wrap .input-group { margin-bottom: 12px !important; }
+          .auth-split-form-wrap .auth-input-wrapper input { border: none !important; background: transparent !important; box-shadow: none !important; padding: 10px 0 !important; border-radius: 0 !important; }
+          .auth-split-form-wrap .auth-input-wrapper input:focus { border: none !important; box-shadow: none !important; outline: none !important; }
           @media (max-width: 860px) {
-            .auth-split-page { grid-template-columns: 1fr; }
-            .auth-split-visual { min-height: 220px; max-height: 260px; }
-            .auth-split-caption { left: 20px; right: 20px; bottom: 20px; }
+            .auth-split-page { grid-template-columns: 1fr; height: auto; max-height: none; overflow: visible; }
+            .auth-split-visual { height: 220px; }
+            .auth-split-caption { left: 20px; right: 20px; bottom: 18px; }
             .auth-split-caption h2 { font-size: 20px !important; }
-            .auth-split-panel { min-height: auto; padding: 20px; }
+            .auth-split-panel { height: auto; padding: 18px 20px 28px; }
           }
 
           /* Auth Shared Styles */

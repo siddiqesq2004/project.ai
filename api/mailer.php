@@ -250,61 +250,79 @@ class Mailer {
     }
 
     private static function buildEmailTemplate(string $name, string $code): string {
-        $safeName = htmlspecialchars($name ?: 'Student');
-        
+        $safeName = htmlspecialchars($name ?: 'Researcher');
+        $logoUrl = 'https://project.rademics.ai/logo.png';
+        $year = date('Y');
+
         return <<<HTML
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Verification Code</title>
-<style>
-    body { margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b; }
-    .email-wrapper { width: 100%; background-color: #f8fafc; padding: 35px 15px; }
-    .email-container { max-width: 520px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
-    .header { padding: 28px 32px 18px; text-align: left; border-bottom: 1px solid #f1f5f9; }
-    .brand { font-size: 22px; font-weight: 800; color: #0f172a; margin: 0; letter-spacing: -0.5px; }
-    .sub-brand { font-size: 13px; color: #7c3aed; font-weight: 600; margin-top: 2px; }
-    .body-content { padding: 28px 32px; }
-    .greeting { font-size: 16px; font-weight: 600; color: #0f172a; margin-bottom: 12px; }
-    .message { font-size: 14px; line-height: 1.6; color: #475569; margin: 0 0 20px; }
-    .code-card { background-color: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 8px; padding: 20px; text-align: center; margin: 20px 0; }
-    .code-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #6d28d9; font-weight: 700; margin-bottom: 6px; }
-    .code-digits { font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, Courier, monospace; font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #4c1d95; margin: 0; }
-    .expiry-note { font-size: 12.5px; color: #64748b; line-height: 1.5; margin: 18px 0 0; }
-    .footer { padding: 18px 32px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; font-size: 12px; color: #94a3b8; text-align: left; line-height: 1.5; }
-    .footer a { color: #7c3aed; text-decoration: none; font-weight: 500; }
-</style>
+<title>Project AI Verification Code</title>
 </head>
-<body>
-    <div class="email-wrapper">
-        <div class="email-container">
-            <div class="header">
-                <div class="brand">Rademics</div>
-                <div class="sub-brand">Project AI Portal</div>
-            </div>
-            <div class="body-content">
-                <div class="greeting">Hello, {$safeName}!</div>
-                <p class="message">
-                    Please use the following verification code to complete your registration and activate your account:
-                </p>
-                
-                <div class="code-card">
-                    <div class="code-label">Verification Code</div>
-                    <div class="code-digits">{$code}</div>
-                </div>
+<body style="margin:0;padding:0;background-color:#f7f4ee;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f1b16;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f7f4ee;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:540px;background-color:#fdfbf7;border:1px solid #e5dfd3;border-radius:12px;overflow:hidden;">
+          <!-- Branded Header with Project AI Logo -->
+          <tr>
+            <td style="background-color:#0d0f15;padding:22px 28px;border-bottom:3px solid #d99b43;">
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td style="vertical-align:middle;padding-right:12px;">
+                    <img src="{$logoUrl}" alt="Project AI" width="38" height="38" style="display:block;width:38px;height:38px;border-radius:8px;border:0;outline:none;text-decoration:none;" />
+                  </td>
+                  <td style="vertical-align:middle;">
+                    <div style="font-size:18px;font-weight:600;color:#eef0f5;letter-spacing:-0.02em;line-height:1.2;">Project AI</div>
+                    <div style="font-size:12px;color:#d99b43;line-height:1.3;margin-top:2px;">Rademics Research Workbench</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
 
-                <p class="expiry-note">
-                    This verification code will expire in <strong>15 minutes</strong>. If you did not make this request, you can safely disregard this email.
-                </p>
-            </div>
-            <div class="footer">
-                Sent by <strong>Rademics</strong> &bull; <a href="https://rademics.com">rademics.com</a><br>
-                Automated security notification &bull; Please do not reply directly to this email.
-            </div>
-        </div>
-    </div>
+          <!-- Main Body -->
+          <tr>
+            <td style="padding:28px 28px 24px;">
+              <div style="font-size:16px;font-weight:600;color:#1f1b16;margin-bottom:10px;">Hello {$safeName},</div>
+              <p style="font-size:14px;line-height:1.6;color:#5e554a;margin:0 0 22px;">
+                Use the verification code below to verify your email address and activate your Project AI account.
+              </p>
+
+              <!-- OTP Code Box -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px;">
+                <tr>
+                  <td align="center" style="background-color:#f3eee5;border:1px solid #dfd5c5;border-radius:10px;padding:18px 16px;">
+                    <div style="font-size:11px;font-weight:600;color:#9a5d0f;letter-spacing:0.08em;text-transform:uppercase;margin-bottom:6px;">
+                      Verification Code
+                    </div>
+                    <div style="font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,Courier,monospace;font-size:32px;font-weight:600;letter-spacing:8px;color:#1f1b16;line-height:1.2;">
+                      {$code}
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="font-size:13px;line-height:1.55;color:#7b7266;margin:0;">
+                This code expires in <strong style="color:#1f1b16;">15 minutes</strong>. If you did not request this email, you can safely ignore it.
+              </p>
+            </td>
+          </tr>
+
+          <!-- Professional Footer -->
+          <tr>
+            <td style="padding:16px 28px;background-color:#f0ebe1;border-top:1px solid #e5dfd3;font-size:12px;color:#7b7266;line-height:1.55;">
+              <strong style="color:#1f1b16;">Rademics Project AI</strong> &middot; <a href="https://project.rademics.ai" style="color:#9a5d0f;text-decoration:none;font-weight:500;">project.rademics.ai</a><br>
+              Sent from info@rademics.ai &middot; &copy; {$year} Rademics Research AI
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>
 HTML;
