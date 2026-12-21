@@ -6,6 +6,10 @@ on:
       - main
   workflow_dispatch:
 
+concurrency:
+  group: deploy-project-ai-vps
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -24,24 +28,16 @@ jobs:
           npm ci
           npm run build
 
-      - name: Upload built frontend to VPS
+      - name: Upload frontend and updated API files to VPS
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
           password: ${{ secrets.VPS_PASSWORD }}
           port: 22
-          source: "frontend/dist/*"
-          target: "/opt/project-ai/app/"
-
-      - name: Upload hardened Phase API to VPS
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USERNAME }}
-          password: ${{ secrets.VPS_PASSWORD }}
-          port: 22
-          source: "api/get_phase_data.php,api/generate_chapter.php"
+          timeout: 60s
+          command_timeout: 5m
+          source: "frontend/dist/*,api/get_phase_data.php,api/generate_chapter.php"
           target: "/opt/project-ai/app/"
 
       - name: Rebuild and restart Docker container on VPS
@@ -51,6 +47,8 @@ jobs:
           username: ${{ secrets.VPS_USERNAME }}
           password: ${{ secrets.VPS_PASSWORD }}
           port: 22
+          timeout: 60s
+          command_timeout: 10m
           script_stop: true
           script: |
             cd /opt/project-ai/app
