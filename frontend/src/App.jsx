@@ -1529,18 +1529,24 @@ function App() {
                         </div>
                       )}
 
-                      <button
-                        type="submit"
-                        className="btn-primary"
-                        disabled={loading}
-                        style={{ width: '100%', marginTop: 4 }}
-                      >
-                        {loading ? <RefreshCw className="animate-spin" size={16} /> : (
-                          currentView === 'login'
-                            ? <><span>Sign in to studio</span><ArrowRight size={15} strokeWidth={1.5} /></>
-                            : <><span>Create account & send code</span><ArrowRight size={15} strokeWidth={1.5} /></>
-                        )}
-                      </button>
+                      {(!TURNSTILE_SITE_KEY || turnstileToken) ? (
+                        <button
+                          type="submit"
+                          className="btn-primary"
+                          disabled={loading}
+                          style={{ width: '100%', marginTop: 4 }}
+                        >
+                          {loading ? <RefreshCw className="animate-spin" size={16} /> : (
+                            currentView === 'login'
+                              ? <><span>Sign in to studio</span><ArrowRight size={15} strokeWidth={1.5} /></>
+                              : <><span>Create account & send code</span><ArrowRight size={15} strokeWidth={1.5} /></>
+                          )}
+                        </button>
+                      ) : (
+                        <div style={{ marginTop: 4, padding: '10px 12px', borderRadius: 'var(--r-md)', border: '1px dashed var(--border-strong)', textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
+                          Complete the security check above to continue.
+                        </div>
+                      )}
                     </form>
 
                     <div style={{ marginTop: 20, paddingTop: 20, borderTop: '1px solid var(--border)', fontSize: 13, color: 'var(--text-dim)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
