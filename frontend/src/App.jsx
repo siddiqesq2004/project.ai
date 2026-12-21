@@ -976,7 +976,7 @@ function App() {
                 onClick={() => { setShowAuthModal(false); setIsVerifying(false); }}
                 style={{ 
                   position: 'absolute', top: '1rem', right: '1rem', 
-                  background: 'none', border: 'none', color: '#9CA3AF', 
+                  background: 'none', border: 'none', color: 'var(--text-muted)', 
                   cursor: 'pointer', display: 'flex', alignItems: 'center', 
                   justifyContent: 'center', padding: '4px', zIndex: 10
                 }}
@@ -1320,7 +1320,7 @@ function App() {
               <div className="journey-grid">
                 <div className="phase-card p1">
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--accent-text)', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'var(--accent-soft)' }}>Phase 1</span>
+                    <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-text)', fontFamily: 'var(--font-mono)', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'var(--accent-soft)' }}>Phase 1</span>
                     <Target size={16} style={{ color: 'var(--accent-text)' }} />
                   </div>
                   <h5 style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-heading)' }}>Problem Formulation</h5>
@@ -1329,7 +1329,7 @@ function App() {
 
                 <div className="phase-card p2">
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--accent)', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'var(--accent-soft)' }}>Phase 2</span>
+                    <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-text)', fontFamily: 'var(--font-mono)', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'var(--accent-soft)' }}>Phase 2</span>
                     <Layers size={16} style={{ color: 'var(--accent)' }} />
                   </div>
                   <h5 style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-heading)' }}>Methodology Strategy</h5>
@@ -1338,7 +1338,7 @@ function App() {
 
                 <div className="phase-card p3">
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--accent-text)', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'var(--accent-soft)' }}>Phase 3</span>
+                    <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-text)', fontFamily: 'var(--font-mono)', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'var(--accent-soft)' }}>Phase 3</span>
                     <Zap size={16} style={{ color: 'var(--accent-text)' }} />
                   </div>
                   <h5 style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-heading)' }}>Simulation & Graphing</h5>
@@ -1347,7 +1347,7 @@ function App() {
 
                 <div className="phase-card p4">
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--accent)', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'var(--accent-soft)' }}>Phase 4</span>
+                    <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-text)', fontFamily: 'var(--font-mono)', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'var(--accent-soft)' }}>Phase 4</span>
                     <FileText size={16} strokeWidth={1.5} style={{ color: 'var(--accent-text)' }} />
                   </div>
                   <h5 style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-heading)' }}>Synthesis & Review</h5>
@@ -1485,10 +1485,10 @@ function App() {
                 </div>
                 <div className="stat-info">
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                    <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10B981', boxShadow: '0 0 8px #10B981', display: 'inline-block' }}></span>
+                    <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--positive)', display: 'inline-block' }}></span>
                     <h3 style={{ margin: 0, fontSize: '1.25rem', color: 'var(--positive)' }}>Active</h3>
                   </div>
-                  <p style={{ margin: '0.15rem 0 0 0', color: 'rgba(255, 255, 255, 0.65)' }}>Claude Haiku 4.5 API</p>
+                  <p style={{ margin: '0.15rem 0 0 0', color: 'var(--text-dim)' }}>Claude Haiku 4.5 API</p>
                 </div>
               </div>
             </div>
@@ -1525,7 +1525,7 @@ function App() {
                       border: '1px solid rgba(16, 185, 129, 0.35)',
                       letterSpacing: '0.02em'
                     }}>
-                      <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10B981', boxShadow: '0 0 8px #10B981', display: 'inline-block' }}></span>
+                      <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--positive)', display: 'inline-block' }}></span>
                       API OPERATIONAL & ACTIVE
                     </span>
                   </div>
@@ -1536,7 +1536,7 @@ function App() {
 
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.25rem', alignItems: 'center' }}>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'rgba(255,255,255,0.4)' }}>Model Identifier</span>
+                      <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Model Identifier</span>
                       <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--accent-text)', fontFamily: 'monospace' }}>
                         claude-haiku-4-5-20251001
                       </span>
@@ -1545,7 +1545,7 @@ function App() {
                     <div style={{ width: '1px', height: '26px', background: 'var(--border-strong)' }} />
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'rgba(255,255,255,0.4)' }}>API Handshake</span>
+                      <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>API Handshake</span>
                       <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--positive)' }}>
                         Authenticated & Ready
                       </span>
@@ -1554,7 +1554,7 @@ function App() {
                     <div style={{ width: '1px', height: '26px', background: 'var(--border-strong)' }} />
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'rgba(255,255,255,0.4)' }}>Requests Logged</span>
+                      <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Requests Logged</span>
                       <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-heading)' }}>
                         {usageStats.logs?.length || 0} calls
                       </span>
@@ -1563,7 +1563,7 @@ function App() {
                     <div style={{ width: '1px', height: '26px', background: 'var(--border-strong)' }} />
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'rgba(255,255,255,0.4)' }}>Tokens Processed</span>
+                      <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Tokens Processed</span>
                       <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--accent-text)' }}>
                         {(((usageStats.total_input_tokens || 0) + (usageStats.total_output_tokens || 0)) / 1000).toFixed(1)}k tokens
                       </span>
@@ -1586,10 +1586,7 @@ function App() {
                       padding: '0.65rem 1.15rem', 
                       borderRadius: '8px', 
                       fontWeight: 600, 
-                      color: 'var(--text-heading)', 
-                      textDecoration: 'none', 
-                      fontSize: '0.85rem',
-                      boxShadow: '0 4px 15px var(--accent-border)' 
+                      color: 'var(--accent-on)', textDecoration: 'none', fontSize: '0.85rem' 
                     }}
                   >
                     <Activity size={16} /> Test API Pipeline
@@ -1600,15 +1597,13 @@ function App() {
                       toast.success('Live API status re-verified.');
                     }}
                     style={{ 
-                      background: 'var(--border)', 
-                      border: '1px solid var(--border-strong)', 
-                      display: 'inline-flex', 
+                      background: 'var(--bg-raised)', border: '1px solid var(--border-strong)', display: 'inline-flex', 
                       alignItems: 'center', 
                       gap: '0.35rem', 
                       padding: '0.45rem 0.9rem', 
                       borderRadius: '6px', 
                       fontWeight: 600, 
-                      color: '#fff', 
+                      color: 'var(--text-heading)', 
                       fontSize: '0.8rem', 
                       cursor: 'pointer', 
                       transition: 'all 0.2s' 
@@ -1616,7 +1611,7 @@ function App() {
                   >
                     <RefreshCw size={14} /> Re-verify API Status
                   </button>
-                  <span style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.4)' }}>Direct Anthropic Cloud Engine Connection</span>
+                  <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Direct Anthropic Cloud Engine Connection</span>
                 </div>
               </div>
             </div>
@@ -1627,7 +1622,7 @@ function App() {
                 <User size={20} color="var(--accent)" />
                 <h3 style={{ margin: 0 }}>Registered Student Accounts & Research Progress</h3>
               </div>
-              <p style={{ margin: 0, fontSize: '0.85rem', color: 'rgba(255,255,255,0.5)' }}>Real-time student registry showing active phase tracking and spent credits</p>
+              <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>Real-time student registry showing active phase tracking and spent credits</p>
             </div>
 
             <div className="glass-card admin-table-card" style={{ marginTop: '1rem' }}>
@@ -1646,8 +1641,8 @@ function App() {
                   {filteredStudents.map((student) => (
                     <tr key={student.email} style={{ cursor: 'default' }}>
                       <td className="admin-td-email">
-                        <div style={{ fontWeight: 700, color: '#fff' }}>{student.name}</div>
-                        <div style={{ fontSize: '0.8rem', color: 'rgba(255, 255, 255, 0.55)' }}>{student.email}</div>
+                        <div style={{ fontWeight: 700, color: 'var(--text-heading)' }}>{student.name}</div>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{student.email}</div>
                       </td>
                       <td className="admin-td-date">
                         {student.created_at ? new Date(student.created_at).toLocaleDateString() : 'N/A'}
@@ -1665,7 +1660,7 @@ function App() {
                                       student.active_phase.includes('Completed') ? 'var(--accent-border)' :
                                       student.active_phase.includes('Phase 3') || student.active_phase.includes('Phase 4') ? 'var(--accent-border)' : 'var(--accent-border)'
                           }`,
-                          color:      student.active_phase === 'Not Started' ? 'rgba(255,255,255,0.6)' :
+                          color:      student.active_phase === 'Not Started' ? 'var(--text-dim)' :
                                       student.active_phase.includes('Completed') ? 'var(--accent)' :
                                       student.active_phase.includes('Phase 3') || student.active_phase.includes('Phase 4') ? 'var(--accent-text)' : 'var(--accent-text)',
                           padding: '4px 10px',
@@ -1680,7 +1675,7 @@ function App() {
                             width: '6px', 
                             height: '6px', 
                             borderRadius: '50%', 
-                            background: student.active_phase === 'Not Started' ? 'rgba(255,255,255,0.4)' :
+                            background: student.active_phase === 'Not Started' ? 'var(--text-muted)' :
                                         student.active_phase.includes('Completed') ? 'var(--accent)' :
                                         student.active_phase.includes('Phase 3') || student.active_phase.includes('Phase 4') ? 'var(--accent-text)' : 'var(--accent-text)',
                             display: 'inline-block' 
@@ -1693,7 +1688,7 @@ function App() {
                           <span style={{ color: 'var(--accent)', fontWeight: 700 }}>
                             ${student.total_spend.toFixed(4)}
                           </span>
-                          <span style={{ fontSize: '0.75rem', color: 'rgba(255, 255, 255, 0.4)' }}>
+                          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                             Limit: ${(student.credit_limit || 3.00).toFixed(2)}
                           </span>
                         </div>
@@ -1765,12 +1760,12 @@ function App() {
                       <td className="admin-td-email">
                         <div style={{ fontWeight: 600 }}>{proj.email}</div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.25rem', fontSize: '0.75rem' }}>
-                          <span style={{ color: 'rgba(255,255,255,0.45)' }}>Spent:</span>
+                          <span style={{ color: 'var(--text-muted)' }}>Spent:</span>
                           <span style={{ color: 'var(--accent)', fontWeight: 600 }}>
                             ${usageStats.logs.filter(log => log.email.toLowerCase() === proj.email.toLowerCase()).reduce((sum, log) => sum + parseFloat(log.cost || 0), 0).toFixed(4)}
                           </span>
-                          <span style={{ color: 'rgba(255,255,255,0.2)' }}>/</span>
-                          <span style={{ color: 'rgba(255,255,255,0.45)' }}>Limit:</span>
+                          <span style={{ color: 'var(--border-strong)' }}>/</span>
+                          <span style={{ color: 'var(--text-muted)' }}>Limit:</span>
                           <span style={{ color: 'var(--accent-text)', fontWeight: 600 }}>
                             ${(usageStats.student_limits[proj.email.toLowerCase()] !== undefined ? usageStats.student_limits[proj.email.toLowerCase()] : 3.00).toFixed(2)}
                           </span>
@@ -1823,7 +1818,7 @@ function App() {
                 <Activity size={20} color="var(--accent-text)" />
                 <h3 style={{ margin: 0 }}>Claude Haiku 4.5 Live Activity Trail</h3>
               </div>
-              <p style={{ margin: 0, fontSize: '0.85rem', color: 'rgba(255,255,255,0.5)' }}>Real-time generation requests and token logs (Model: claude-haiku-4-5-20251001)</p>
+              <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>Real-time generation requests and token logs (Model: claude-haiku-4-5-20251001)</p>
             </div>
 
             <div className="glass-card admin-table-card" style={{ marginTop: '1rem', maxHeight: '400px', overflowY: 'auto' }}>
@@ -1841,12 +1836,12 @@ function App() {
                 <tbody>
                   {usageStats.logs.map((log) => (
                     <tr key={log.id}>
-                      <td style={{ fontWeight: 600, color: 'rgba(255,255,255,0.9)' }}>{log.email}</td>
+                      <td style={{ fontWeight: 600, color: 'var(--text-heading)' }}>{log.email}</td>
                       <td style={{ color: 'var(--accent-text)' }}>{log.action}</td>
                       <td>{parseInt(log.input_tokens || 0).toLocaleString()}</td>
                       <td>{parseInt(log.output_tokens || 0).toLocaleString()}</td>
                       <td style={{ fontWeight: 600, color: 'var(--accent)' }}>${parseFloat(log.cost || 0).toFixed(4)}</td>
-                      <td style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.8rem' }}>{log.created_at}</td>
+                      <td style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{log.created_at}</td>
                     </tr>
                   ))}
                   {usageStats.logs.length === 0 && (
@@ -2127,7 +2122,7 @@ function App() {
                             }}
                             style={{
                               background: 'var(--border-strong)',
-                              border: '1px solid rgba(255, 255, 255, 0.2)',
+                              border: '1px solid var(--border-strong)',
                               color: 'var(--text-heading)',
                               padding: '4px 10px',
                               borderRadius: '6px',
@@ -2264,7 +2259,7 @@ function App() {
                         <CheckCircle size={32} color="var(--accent-text)" /> Phase 4: Final Review
                       </h2>
                       <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-                        <button onClick={handleSaveChanges} style={{ background: 'var(--border)', border: '1px solid rgba(255,255,255,0.2)', color: 'var(--text-heading)', padding: '0.85rem 1.5rem', borderRadius: '12px', cursor: 'pointer', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', transition: 'all 0.2s' }}>
+                        <button onClick={handleSaveChanges} style={{ background: 'var(--bg-raised)', border: '1px solid var(--border-strong)', color: 'var(--text-heading)', padding: '0.85rem 1.5rem', borderRadius: '12px', cursor: 'pointer', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', transition: 'all 0.2s' }}>
                           Save Draft
                         </button>
                         <button onClick={() => setShowPreviewModal(true)} style={{ background: 'var(--accent)', color: 'var(--accent-on)', border: 'none', padding: '0.85rem 1.5rem', borderRadius: '12px', cursor: 'pointer', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.5rem', transition: 'all 0.2s', boxShadow: '0 4px 15px var(--accent-border)' }}>
