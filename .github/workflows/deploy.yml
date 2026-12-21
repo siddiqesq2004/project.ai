@@ -34,6 +34,16 @@ jobs:
           source: "frontend/dist/*"
           target: "/opt/project-ai/app/"
 
+      - name: Upload hardened Phase API to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          port: 22
+          source: "api/get_phase_data.php"
+          target: "/opt/project-ai/app/"
+
       - name: Rebuild and restart Docker container on VPS
         uses: appleboy/ssh-action@v1.0.3
         with:

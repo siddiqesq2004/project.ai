@@ -30,10 +30,11 @@ if (empty($title) || empty($domain)) {
     exit;
 }
 
-function callClaude($prompt, $apiKey, $email, $logAction, $maxRetries = 3) {
+function callClaude($prompt, $apiKey, $email, $logAction, $maxRetries = 3, $maxTokens = 4096) {
     $data = [
-        "model" => "claude-sonnet-4-20250514",
-        "max_tokens" => 4096,
+        "model" => defined('CLAUDE_MODEL') ? CLAUDE_MODEL : "claude-haiku-4-5-20251001",
+        "max_tokens" => $maxTokens,
+        "system" => "You are a strict JSON API. Return ONLY a single valid, properly escaped raw JSON object. Do not wrap in markdown code fences or include any prose outside the JSON.",
         "messages" => [["role" => "user", "content" => $prompt]]
     ];
 
@@ -149,13 +150,6 @@ if ($phase == 1) {
     exit;
 }
 
-$aiResponse = callClaude($prompt, $apiKey, $email, "Phase Data Simulation (Phase $phase)");
-if ($aiResponse['error']) {
-    $err = $aiResponse['error'];
-    echo json_encode(["error" => (strpos($err, 'System Maintenance:') !== false) ? $err : ("AI Engine Connection Error: " . $err)]);
-    exit;
-}
-$response = $aiResponse['content'];
 function repairTruncatedJSON($json) {
     $json = trim($json);
     if (empty($json)) return null;
@@ -213,47 +207,75 @@ function repairTruncatedJSON($json) {
     return $json;
 }
 
-$start = strpos($response, '{');
-$end = strrpos($response, '}');
+function parseClaudeJson($response) {
+    // Strip markdown code fences if Claude included them
+    $trimmed = preg_replace('/^\s*```(?:json)?\s*/i', '', trim($response));
+    $trimmed = preg_replace('/\s*```\s*$/', '', $trimmed);
 
-if ($start === false) {
-    echo json_encode([
-        "error" => "AI did not return valid JSON structure.",
-        "stop_reason" => $aiResponse['stop_reason'],
-        "raw_response" => $response
-    ]);
-    exit;
+    $start = strpos($trimmed, '{');
+    if ($start === false) {
+        return [null, "AI did not return valid JSON structure."];
+    }
+
+    $end = strrpos($trimmed, '}');
+    $json = ($end === false || $end <= $start)
+        ? substr($trimmed, $start)
+        : substr($trimmed, $start, ($end - $start) + 1);
+
+    // Attempt 1: direct decode
+    $decoded = json_decode($json, true);
+    if (is_array($decoded)) return [$decoded, ""];
+
+    // Attempt 2: remove illegal control characters
+    $cleaned = preg_replace('/[\x00-\x1F\x7F]/', ' ', $json);
+    $decoded = json_decode($cleaned, true);
+    if (is_array($decoded)) return [$decoded, ""];
+
+    // Attempt 3: repair truncated braces/brackets/quotes
+    $repaired = repairTruncatedJSON($cleaned);
+    if ($repaired) {
+        $decoded = json_decode($repaired, true);
+        if (is_array($decoded)) return [$decoded, ""];
+
+        $decoded = json_decode(stripslashes($repaired), true);
+        if (is_array($decoded)) return [$decoded, ""];
+    }
+
+    return [null, "Failed to parse AI JSON: " . json_last_error_msg()];
 }
 
-if ($end === false || $end <= $start) {
-    $json = substr($response, $start);
-} else {
-    $json = substr($response, $start, ($end - $start) + 1);
+// Phase 3 returns larger JSON (summary + charts + Graphviz diagram), so use 8192 tokens
+$targetMaxTokens = ($phase == 3) ? 8192 : 4096;
+$maxJsonAttempts = 2;
+$decoded = null;
+$lastParseError = "";
+$aiResponse = ["content" => "", "stop_reason" => "", "error" => ""];
+
+for ($jsonAttempt = 1; $jsonAttempt <= $maxJsonAttempts; $jsonAttempt++) {
+    $promptToSend = ($jsonAttempt === 1)
+        ? $prompt
+        : $prompt . "\n\nCRITICAL: Your previous response had invalid JSON. Return ONLY a single valid JSON object with all inner double quotes properly escaped as \\\" and no raw newlines inside strings.";
+
+    $aiResponse = callClaude($promptToSend, $apiKey, $email, "Phase Data Simulation (Phase $phase)", 3, $targetMaxTokens);
+    if ($aiResponse['error']) {
+        $err = $aiResponse['error'];
+        echo json_encode(["error" => (strpos($err, 'System Maintenance:') !== false) ? $err : ("AI Engine Connection Error: " . $err)]);
+        exit;
+    }
+
+    list($decoded, $lastParseError) = parseClaudeJson($aiResponse['content']);
+    if (is_array($decoded)) {
+        break;
+    }
 }
 
-$repaired = repairTruncatedJSON($json);
-if (!$repaired) {
-    echo json_encode([
-        "error" => "Failed to repair truncated JSON.",
-        "stop_reason" => $aiResponse['stop_reason'],
-        "raw_response" => $response
-    ]);
-    exit;
-}
-
-$cleaned = preg_replace('/[\x00-\x1F\x7F]/', '', $repaired);
-$decoded = json_decode($cleaned, true);
-if ($decoded === null) {
-    $decoded = json_decode(stripslashes($cleaned), true);
-}
-
-if ($decoded) {
+if (is_array($decoded)) {
     echo json_encode($decoded);
 } else {
     echo json_encode([
-        "error" => "Failed to parse AI JSON: " . json_last_error_msg(),
+        "error" => $lastParseError ?: "Failed to parse AI JSON.",
         "stop_reason" => $aiResponse['stop_reason'],
-        "raw_response" => $response
+        "raw_response" => $aiResponse['content']
     ]);
 }
 ?>

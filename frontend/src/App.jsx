@@ -527,107 +527,168 @@ function App() {
   };
 
   // Step Transitions
+  // Smooth progress tracker + resilient retry for transient 502/503/504 errors
+  const postPhaseWithRetry = async (payload, retries = 2) => {
+    let lastErr;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        const res = await axios.post(ENDPOINTS.getPhaseData, payload, { timeout: 180000 });
+        if (res.data && res.data.error) {
+          const msg = String(res.data.error);
+          const isTransientParse = msg.includes('Failed to parse AI JSON') || msg.includes('invalid JSON');
+          if (isTransientParse && attempt < retries) {
+            await new Promise(r => setTimeout(r, 1500));
+            continue;
+          }
+          throw new Error(msg);
+        }
+        return res;
+      } catch (err) {
+        lastErr = err;
+        const status = err?.response?.status;
+        const isGatewayErr = status === 502 || status === 503 || status === 504 || status === 429 || status === 529;
+        if (isGatewayErr && attempt < retries) {
+          setLoadingText(`Server busy — retrying request (${attempt + 1}/${retries})...`);
+          await new Promise(r => setTimeout(r, 2500 * (attempt + 1)));
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw lastErr;
+  };
+
+  const runWithProgress = async (initialText, expectedMs, fn) => {
+    setLoading(true);
+    setProgress(5);
+    setLoadingText(initialText);
+    const start = Date.now();
+    const timer = setInterval(() => {
+      const elapsed = Date.now() - start;
+      // Smooth asymptotic curve approaching 92% while waiting on server
+      const next = Math.min(92, Math.round(5 + 87 * (1 - Math.exp(-elapsed / (expectedMs * 0.55)))));
+      setProgress(prev => (next > prev ? next : prev));
+    }, 300);
+
+    try {
+      const result = await fn();
+      setProgress(100);
+      await new Promise(r => setTimeout(r, 180));
+      return result;
+    } finally {
+      clearInterval(timer);
+      setLoading(false);
+    }
+  };
+
+  const PhaseProgressBar = () => (
+    loading ? (
+      <div style={{ marginTop: 16, background: 'var(--bg-deep)', padding: '14px 16px', borderRadius: 'var(--r-lg)', border: '1px solid var(--border)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 12 }}>
+          <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-dim)' }}>{loadingText}</span>
+          <span style={{ fontSize: 13, fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontWeight: 500, color: 'var(--accent-text)' }}>
+            {Math.round(progress)}%
+          </span>
+        </div>
+        <div style={{ width: '100%', height: 6, background: 'var(--border)', borderRadius: 4, overflow: 'hidden' }}>
+          <div style={{ width: `${Math.min(100, Math.max(0, progress))}%`, height: '100%', background: 'var(--accent)', borderRadius: 4, transition: 'width 240ms cubic-bezier(0.22, 1, 0.36, 1)' }} />
+        </div>
+      </div>
+    ) : null
+  );
+
   const goToPhase1 = async (e) => {
     e.preventDefault();
     if (!formData.title || !formData.domain) {
-      toast.error('Title and Domain are required!');
+      toast.error('Title and Domain are required.');
       return;
     }
-    setLoading(true);
-    setLoadingText('Consulting AI for problem identification...');
     try {
-      const res = await axios.post(ENDPOINTS.getPhaseData, {
-        title: formData.title,
-        domain: formData.domain,
-        phase: 1,
-        email: user.email
-      }, { timeout: 120000 });
-      if (res.data.error) throw new Error(res.data.error);
-      setPhaseData(res.data);
-      setStep(1);
+      await runWithProgress('Analyzing topic and formulating research gaps...', 12000, async () => {
+        const res = await postPhaseWithRetry({
+          title: formData.title,
+          domain: formData.domain,
+          phase: 1,
+          email: user.email
+        });
+        setPhaseData(res.data);
+        setStep(1);
+      });
     } catch (err) {
       const raw = err.message?.includes('overloaded') || err.message?.includes('529')
         ? 'AI engine is temporarily overloaded. Please try again in a moment.'
         : err.message || 'Failed to connect to AI engine.';
       toast.error(sanitizeError(raw));
-    } finally {
-      setLoading(false);
     }
   };
 
   const goToPhase2 = async () => {
     if (!formData.problem) {
-      toast.error('Please select or enter a problem statement!');
+      toast.error('Please select or enter a problem statement.');
       return;
     }
-    setLoading(true);
-    setLoadingText('Generating methodology options...');
     try {
-      const res = await axios.post(ENDPOINTS.getPhaseData, {
-        title: formData.title,
-        domain: formData.domain,
-        problem: formData.problem,
-        phase: 2,
-        email: user.email
-      }, { timeout: 120000 });
-      if (res.data.error) throw new Error(res.data.error);
-      setPhaseData(res.data);
-      setStep(2);
+      await runWithProgress('Generating methodology options...', 12000, async () => {
+        const res = await postPhaseWithRetry({
+          title: formData.title,
+          domain: formData.domain,
+          problem: formData.problem,
+          phase: 2,
+          email: user.email
+        });
+        setPhaseData(res.data);
+        setStep(2);
+      });
     } catch (err) {
       const raw = err.message?.includes('overloaded') || err.message?.includes('529')
         ? 'AI engine is temporarily overloaded. Please try again in a moment.'
         : err.message || 'Failed to load methodology data.';
       toast.error(sanitizeError(raw));
-    } finally {
-      setLoading(false);
     }
   };
 
   const goToPhase3 = () => {
     if (!formData.methodology) {
-      toast.error('Please select or enter a methodology!');
+      toast.error('Please select or enter a methodology.');
       return;
     }
     setStep(3);
   };
 
   const generateAIResults = async () => {
-    setLoading(true);
-    setLoadingText('Simulating execution & generating technical results...');
     try {
-      const res = await axios.post(ENDPOINTS.getPhaseData, {
-        title: formData.title,
-        domain: formData.domain,
-        problem: formData.problem,
-        methodology: formData.methodology,
-        phase: 3,
-        email: user.email
-      }, { timeout: 120000 });
-      if (res.data.error) throw new Error(res.data.error);
-      
-      setFormData({
-        ...formData,
-        resultsText: res.data.resultsText,
-        architectureDiagram: res.data.architectureDiagram,
-        resultImages: [
-          ...formData.resultImages,
-          ...(res.data.suggestedFigures || []).map((fig, i) => ({
-            id: `ai-${Date.now()}-${i}`,
-            title: fig.title,
-            description: fig.description,
-            chartConfig: fig.chartConfig,
-            type: 'ai'
-          }))
-        ]
+      await runWithProgress('Simulating execution and generating results...', 30000, async () => {
+        const res = await postPhaseWithRetry({
+          title: formData.title,
+          domain: formData.domain,
+          problem: formData.problem,
+          methodology: formData.methodology,
+          phase: 3,
+          email: user.email
+        });
+
+        setFormData(prev => ({
+          ...prev,
+          resultsText: res.data.resultsText,
+          architectureDiagram: res.data.architectureDiagram,
+          resultImages: [
+            ...prev.resultImages,
+            ...(res.data.suggestedFigures || []).map((fig, i) => ({
+              id: `ai-${Date.now()}-${i}`,
+              title: fig.title,
+              description: fig.description,
+              chartConfig: fig.chartConfig,
+              type: 'ai'
+            }))
+          ]
+        }));
+        toast.success('Results generated from implementation simulation.');
       });
-      toast.success('Results generated based on implementation simulation!');
     } catch (err) {
       const raw = err.message?.includes('overloaded') || err.message?.includes('529')
         ? 'AI engine is temporarily overloaded. Please try again in a moment.'
         : err.message || 'Failed to generate AI results.';
       toast.error(sanitizeError(raw));
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -1987,6 +2048,7 @@ function App() {
                       <button type="submit" className="btn-primary" style={{ width: '100%', justifyContent: 'center' }} disabled={loading}>
                         {loading ? <RefreshCw className="animate-spin" size={16} /> : <><span>Next: Problem identification</span><ArrowRight size={16} strokeWidth={1.5} /></>}
                       </button>
+                      <PhaseProgressBar />
                     </motion.div>
                   </form>
                 </motion.div>
@@ -2032,6 +2094,7 @@ function App() {
                       {loading ? <RefreshCw className="animate-spin" size={16} /> : <><span>Next: Methodology</span><ArrowRight size={16} strokeWidth={1.5} /></>}
                     </button>
                   </div>
+                  <PhaseProgressBar />
                 </motion.div>
               )}
 
@@ -2089,10 +2152,11 @@ function App() {
                     onClick={generateAIResults}
                     className="btn-ai-generate"
                     disabled={loading}
-                    style={{ marginBottom: '2rem' }}
+                    style={{ marginBottom: loading ? '0.5rem' : '2rem' }}
                   >
                     {loading ? <RefreshCw className="animate-spin" size={16} /> : <><Play size={16} strokeWidth={1.5} /> Simulate implementation and generate results</>}
                   </motion.button>
+                  {loading && <div style={{ marginBottom: '2rem' }}><PhaseProgressBar /></div>}
 
                   <motion.div variants={itemVariants} className="input-group">
                     <label>Results Summary</label>
