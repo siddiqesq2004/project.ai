@@ -214,6 +214,8 @@ function App() {
     return saved ? JSON.parse(saved) : null;
   });
   const [isGenerating, setIsGenerating] = useState(false);
+  const [viewingAsAdmin, setViewingAsAdmin] = useState(false);
+  const [adminTab, setAdminTab] = useState('overview'); // 'overview' | 'students' | 'deliverables' | 'api_logs' | 'activity'
   const [projects, setProjects] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -540,6 +542,7 @@ function App() {
       resultImages: []
     });
     setGeneratedContent(null);
+    setViewingAsAdmin(false);
     setStep(0);
     setIsGenerating(true);
   };
@@ -549,8 +552,29 @@ function App() {
     setFormData(payload.formData);
     setGeneratedContent(payload.generatedContent);
     setStep(payload.currentStep !== undefined ? payload.currentStep : 4);
+    // If Admin opens a student's project, enter read-only view so saving never duplicates it under Admin
+    const isAdminViewingOther = user?.role === 'admin' && proj.email && proj.email.toLowerCase() !== user.email.toLowerCase();
+    setViewingAsAdmin(!!isAdminViewingOther);
     setIsGenerating(true);
-    toast.success(`Resumed: ${proj.title}`);
+    toast.success(isAdminViewingOther ? `Viewing (read-only): ${proj.title}` : `Resumed: ${proj.title}`);
+  };
+
+  const handleDeleteStudent = async (studentEmail, studentName) => {
+    const label = studentName ? `${studentName} (${studentEmail})` : studentEmail;
+    if (!window.confirm(`Permanently delete ${label} and ALL of their projects, usage logs, and activity history from the database? This cannot be undone.`)) {
+      return;
+    }
+    try {
+      const res = await axios.post(`${API_BASE}/delete_student.php`, {
+        admin_email: user.email,
+        student_email: studentEmail
+      });
+      if (res.data.error) throw new Error(res.data.error);
+      toast.success(res.data.message || `Deleted ${studentEmail}.`);
+      loadProjects();
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete student.');
+    }
   };
 
   const handleDeleteProject = async (id, e) => {
@@ -571,7 +595,7 @@ function App() {
   };
 
   const handleSaveChanges = async () => {
-    if (!user) return;
+    if (!user || viewingAsAdmin) return;
     setLoading(true);
     try {
       const payload = {
@@ -1696,12 +1720,36 @@ function App() {
               </div>
             </div>
 
+            {/* Option 2: Full-Width Top Navigation Tabs */}
+            <nav className="admin-top-tabs" aria-label="Admin sections">
+              {[
+                { id: 'overview', label: 'Overview', count: null },
+                { id: 'students', label: 'Students', count: (usageStats.students || []).length },
+                { id: 'deliverables', label: 'Deliverables', count: projects.length },
+                { id: 'api_logs', label: 'API Logs', count: (usageStats.logs || []).length },
+                { id: 'activity', label: 'Activity Log', count: (usageStats.activity_logs || []).length }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={`admin-top-tab ${adminTab === tab.id ? 'active' : ''}`}
+                  onClick={() => setAdminTab(tab.id)}
+                >
+                  <span>{tab.label}</span>
+                  {tab.count !== null && (
+                    <span className="admin-tab-count font-mono tabular-nums">{tab.count}</span>
+                  )}
+                </button>
+              ))}
+            </nav>
+
+            {adminTab === 'overview' && (<>
             {/* Quick Stats Grid */}
-            <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.5rem' }}>
+            <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1.25rem' }}>
               <div className="stat-card">
                 <div className="stat-icon"><User size={20} /></div>
                 <div className="stat-info">
-                  <h3>{Array.from(new Set(projects.map(p => p.email))).length}</h3>
+                  <h3>{(usageStats.students || []).length}</h3>
                   <p>Registered Students</p>
                 </div>
               </div>
@@ -1848,14 +1896,24 @@ function App() {
                 </div>
               </div>
             </div>
+            </>)}
 
+            {adminTab === 'students' && (<>
             {/* Student Accounts and Research Progress Section */}
-            <div className="project-list-controls" style={{ marginTop: '2.5rem' }}>
+            <div className="project-list-controls" style={{ marginTop: '0.5rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <User size={20} color="var(--accent)" />
+                <User size={18} strokeWidth={1.5} color="var(--accent-text)" />
                 <h3 style={{ margin: 0 }}>Registered Student Accounts & Research Progress</h3>
               </div>
-              <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>Real-time student registry showing active phase tracking and spent credits</p>
+              <div className="search-bar-wrapper">
+                <Search size={16} />
+                <input
+                  type="text"
+                  placeholder="Search students..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
             </div>
 
             <div className="glass-card admin-table-card" style={{ marginTop: '1rem' }}>
@@ -1927,26 +1985,35 @@ function App() {
                         </div>
                       </td>
                       <td style={{ textAlign: 'center' }}>
-                        <button 
-                          onClick={() => handleExtendCredits(student.email)} 
-                          style={{ 
-                            background: 'var(--accent-soft)', 
-                            border: '1px solid var(--accent-border)', 
-                            color: 'var(--accent-text)', 
-                            cursor: 'pointer', 
-                            fontSize: '0.8rem', 
-                            padding: '6px 12px', 
-                            borderRadius: '8px', 
-                            display: 'inline-flex', 
-                            alignItems: 'center', 
-                            gap: '4px',
-                            fontWeight: 600,
-                            transition: 'all 0.2s'
-                          }}
-                          title="Add +$3.00 API Credits to this Student"
-                        >
-                          <Plus size={12} /> Add +$3 Limit
-                        </button>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <button 
+                            onClick={() => handleExtendCredits(student.email)} 
+                            style={{ 
+                              background: 'var(--accent-soft)', 
+                              border: '1px solid var(--accent-border)', 
+                              color: 'var(--accent-text)', 
+                              cursor: 'pointer', 
+                              fontSize: '0.8rem', 
+                              padding: '6px 12px', 
+                              borderRadius: '8px', 
+                              display: 'inline-flex', 
+                              alignItems: 'center', 
+                              gap: '4px',
+                              fontWeight: 500
+                            }}
+                            title="Add +$3.00 API Credits to this Student"
+                          >
+                            <Plus size={12} /> +$3
+                          </button>
+                          <button
+                            onClick={() => handleDeleteStudent(student.email, student.name)}
+                            className="admin-action-btn delete"
+                            style={{ padding: '6px 10px' }}
+                            title="Delete student and all associated database records"
+                          >
+                            <X size={13} /> Delete
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1960,9 +2027,11 @@ function App() {
                 </tbody>
               </table>
             </div>
+            </>)}
 
+            {adminTab === 'deliverables' && (<>
             {/* Admin Table Controls */}
-            <div className="project-list-controls" style={{ marginTop: '2.5rem' }}>
+            <div className="project-list-controls" style={{ marginTop: '0.5rem' }}>
               <h3>All Generated Student Deliverables</h3>
               <div className="search-bar-wrapper">
                 <Search size={16} />
@@ -2044,11 +2113,13 @@ function App() {
                 </tbody>
               </table>
             </div>
+            </>)}
 
+            {adminTab === 'api_logs' && (<>
             {/* Claude Haiku 4.5 API Usage Audit Trail Section */}
-            <div className="project-list-controls" style={{ marginTop: '3rem' }}>
+            <div className="project-list-controls" style={{ marginTop: '0.5rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Activity size={20} color="var(--accent-text)" />
+                <Activity size={18} strokeWidth={1.5} color="var(--accent-text)" />
                 <h3 style={{ margin: 0 }}>Claude Haiku 4.5 Live Activity Trail</h3>
               </div>
               <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>Real-time generation requests and token logs (Model: claude-haiku-4-5-20251001)</p>
@@ -2087,9 +2158,11 @@ function App() {
                 </tbody>
               </table>
             </div>
+            </>)}
 
+            {adminTab === 'activity' && (<>
             {/* User Activity & Security Log (IP, Location, User Name, Timestamp) */}
-            <div className="project-list-controls" style={{ marginTop: '2.5rem' }}>
+            <div className="project-list-controls" style={{ marginTop: '0.5rem' }}>
               <div>
                 <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Shield size={18} strokeWidth={1.5} style={{ color: 'var(--accent-text)' }} /> User Activity Log
@@ -2138,6 +2211,7 @@ function App() {
                 </tbody>
               </table>
             </div>
+            </>)}
           </motion.div>
         )}
 
@@ -2171,18 +2245,19 @@ function App() {
                 </button>
                 <button
                   onClick={async () => {
-                    if (formData.title && formData.title.trim()) {
+                    if (!viewingAsAdmin && formData.title && formData.title.trim()) {
                       await handleSaveChanges();
                     }
                     setLoading(false);
                     setLoadingTarget(null);
+                    setViewingAsAdmin(false);
                     setIsGenerating(false);
                     loadProjects();
                   }}
                   className="btn-secondary"
                   style={{ height: 36, padding: '0 14px', fontSize: 13 }}
                 >
-                  <ArrowLeft size={15} strokeWidth={1.5} /> Save & exit
+                  <ArrowLeft size={15} strokeWidth={1.5} /> {viewingAsAdmin ? 'Back to admin' : 'Save & exit'}
                 </button>
               </div>
             </header>
@@ -2786,6 +2861,14 @@ function App() {
           .create-cta-sparkle { background: var(--bg-raised); border: 1px solid var(--border); padding: 12px; border-radius: var(--r-lg); margin-bottom: 4px; color: var(--accent-text); }
           .create-cta-card h4 { font-size: 16px; font-weight: 500; color: var(--text-heading); }
           .create-cta-card p { font-size: 13px; color: var(--text-dim); line-height: 1.5; padding: 0 12px; }
+
+          /* Admin Option 2: Full-Width Top Navigation Tabs */
+          .admin-top-tabs { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--border); overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: -8px; }
+          .admin-top-tab { display: inline-flex; align-items: center; gap: 8px; padding: 12px 16px; background: transparent; border: none; border-bottom: 2px solid transparent; color: var(--text-muted); font-family: var(--font-sans); font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: color 140ms var(--ease), border-color 140ms var(--ease); }
+          .admin-top-tab:hover { color: var(--text-heading); }
+          .admin-top-tab.active { color: var(--text-heading); border-bottom-color: var(--accent); }
+          .admin-tab-count { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--bg-raised); border: 1px solid var(--border); color: var(--text-muted); }
+          .admin-top-tab.active .admin-tab-count { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-text); }
 
           /* Admin Tables */
           .admin-table-card { padding: 0; overflow-x: auto; border-radius: var(--r-xl); background: var(--bg-card); border: 1px solid var(--border); }

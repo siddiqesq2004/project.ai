@@ -527,5 +527,40 @@ class JsonDB {
             ]);
         } catch (Exception $e) {}
     }
+
+    // --- Admin: Delete Student & ALL Related Records ---
+    public static function deleteStudentCompletely(string $studentEmail): array {
+        $target = trim($studentEmail);
+        if (empty($target)) {
+            return ['success' => false, 'error' => 'Student email is required.'];
+        }
+        if (strcasecmp($target, 'ranjith.mecs@gmail.com') === 0) {
+            return ['success' => false, 'error' => 'Cannot delete the master admin account.'];
+        }
+
+        $pdo = self::getPdo();
+        $deleted = ['projects' => 0, 'usage_logs' => 0, 'activity_logs' => 0, 'otp_rate_limits' => 0, 'users' => 0];
+
+        try {
+            $pdo->beginTransaction();
+
+            $tables = ['projects', 'usage_logs', 'activity_logs', 'otp_rate_limits', 'users'];
+            foreach ($tables as $tbl) {
+                try {
+                    $stmt = $pdo->prepare("DELETE FROM {$tbl} WHERE LOWER(email) = LOWER(:email)");
+                    $stmt->execute([':email' => $target]);
+                    $deleted[$tbl] = $stmt->rowCount();
+                } catch (Exception $e) {
+                    // Table might not exist in older DBs
+                }
+            }
+
+            $pdo->commit();
+            return ['success' => true, 'deleted' => $deleted];
+        } catch (Exception $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            return ['success' => false, 'error' => 'Database deletion failed: ' . $e->getMessage()];
+        }
+    }
 }
 ?>
