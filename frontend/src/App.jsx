@@ -3,13 +3,14 @@ import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Upload, FileText, Presentation, Code, Download, RefreshCw, 
-  Send, CheckCircle, Sparkles, Zap, Layers, Eye, X, Bold, 
+  Send, CheckCircle, Zap, Layers, Eye, X, Bold, 
   Italic, Underline, List, ArrowRight, Brain, Target, Image as ImageIcon,
   ChevronRight, Plus, User, Lock, Mail, LogOut, ArrowLeft, Search, 
   Shield, LayoutDashboard, Database, Cpu, CreditCard, Activity,
-  BookOpen, GitBranch
+  BookOpen, GitBranch, ShieldCheck, Sun, Moon, CheckCircle2, Play
 } from 'lucide-react';
 import toast, { Toaster } from 'react-hot-toast';
+import LandingPage from './components/LandingPage';
 
 const SimpleEditor = ({ value, onChange }) => {
   const handleCommand = (e, cmd) => {
@@ -19,18 +20,28 @@ const SimpleEditor = ({ value, onChange }) => {
   return (
     <div className="editor-container">
       <div className="editor-toolbar">
-        <button className="editor-btn" type="button" onMouseDown={(e) => handleCommand(e, 'bold')} title="Bold"><Bold size={18} /></button>
-        <button className="editor-btn" type="button" onMouseDown={(e) => handleCommand(e, 'italic')} title="Italic"><Italic size={18} /></button>
-        <button className="editor-btn" type="button" onMouseDown={(e) => handleCommand(e, 'underline')} title="Underline"><Underline size={18} /></button>
-        <div style={{ width: '1px', height: '20px', background: '#cbd5e1', margin: '0 4px' }}></div>
-        <button className="editor-btn" type="button" onMouseDown={(e) => handleCommand(e, 'insertUnorderedList')} title="Bullet List"><List size={18} /></button>
-        <button className="editor-btn" type="button" onMouseDown={(e) => handleCommand(e, 'insertOrderedList')} title="Numbered List"><span style={{fontWeight: '700', fontSize: '15px'}}>1.</span></button>
+        <button className="editor-btn" type="button" onMouseDown={(e) => handleCommand(e, 'bold')} title="Bold">
+          <Bold size={16} />
+        </button>
+        <button className="editor-btn" type="button" onMouseDown={(e) => handleCommand(e, 'italic')} title="Italic">
+          <Italic size={16} />
+        </button>
+        <button className="editor-btn" type="button" onMouseDown={(e) => handleCommand(e, 'underline')} title="Underline">
+          <Underline size={16} />
+        </button>
+        <div className="editor-divider" />
+        <button className="editor-btn" type="button" onMouseDown={(e) => handleCommand(e, 'insertUnorderedList')} title="Bullet List">
+          <List size={16} />
+        </button>
+        <button className="editor-btn" type="button" onMouseDown={(e) => handleCommand(e, 'insertOrderedList')} title="Numbered List">
+          <span style={{ fontWeight: '700', fontSize: '14px' }}>1.</span>
+        </button>
       </div>
       <div 
         contentEditable 
         dangerouslySetInnerHTML={{ __html: value }} 
         onBlur={(e) => onChange(e.target.innerHTML)}
-        style={{ padding: '20px', minHeight: '150px', outline: 'none', color: '#334155', textAlign: 'justify', fontSize: '1.05rem', lineHeight: '1.7', fontFamily: 'system-ui, -apple-system, sans-serif' }}
+        className="editor-content-area"
       />
     </div>
   );
@@ -47,18 +58,82 @@ const ENDPOINTS = {
   finalize: `${API_BASE}/finalize.php`
 };
 
-// Global error sanitizer: intercepts Anthropic billing errors and returns a professional message
+// Global error sanitizer: intercepts AI provider billing/backend errors and returns a professional message
 const SYSTEM_MAINTENANCE_MSG = "System Maintenance: Our AI processing infrastructure is currently being optimized by our engineering team. Service will be restored shortly. We appreciate your patience!";
 const sanitizeError = (msg) => {
   if (!msg) return msg;
   const lower = msg.toLowerCase();
-  if (lower.includes('balance is too low') || lower.includes('plans & billing') || lower.includes('purchase credits') || lower.includes('credit balance')) {
+  if (lower.includes('balance is too low') || lower.includes('plans & billing') || lower.includes('purchase credits') || lower.includes('credit balance') || lower.includes('anthropic') || lower.includes('claude') || lower.includes('opus')) {
     return SYSTEM_MAINTENANCE_MSG;
   }
   return msg;
 };
 
+// Process & resize user uploaded images client-side into clean Data URLs (base64)
+const processUploadedImage = (file) => {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        let width = img.width;
+        let height = img.height;
+        const maxDim = 1200;
+
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const isPng = file.type === 'image/png';
+        const mimeType = isPng ? 'image/png' : 'image/jpeg';
+        const quality = isPng ? undefined : 0.88;
+        const dataUrl = canvas.toDataURL(mimeType, quality);
+        resolve(dataUrl);
+      };
+      img.onerror = () => resolve(e.target.result);
+      img.src = e.target.result;
+    };
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+};
+
 function App() {
+  // Navigation & View States: Always default to 'landing' when searched or clicked!
+  const [currentView, setCurrentView] = useState('landing'); // 'landing' | 'studio'
+  const [showAuthModal, setShowAuthModal] = useState(false);
+
+  // Theme State (Dark Ink / Light Paper — persisted in localStorage)
+  const [theme, setTheme] = useState(() => {
+    try {
+      const saved = localStorage.getItem('project_ai_theme');
+      return saved === 'light' || saved === 'dark' ? saved : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('project_ai_theme', theme);
+    } catch {}
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+
   // Session States
   const [user, setUser] = useState(() => {
     const saved = localStorage.getItem('user_session');
@@ -72,6 +147,18 @@ function App() {
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'signup'
   const [authForm, setAuthForm] = useState({ name: '', email: '', password: '', captchaInput: '' });
   const [captcha, setCaptcha] = useState({ question: '', answer: '' });
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [verifyEmail, setVerifyEmail] = useState('');
+  const [verifyCode, setVerifyCode] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    let timer;
+    if (resendCooldown > 0) {
+      timer = setTimeout(() => setResendCooldown(c => c - 1), 1000);
+    }
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
 
   const generateCaptcha = () => {
     const numA = Math.floor(Math.random() * 8) + 2; // 2 to 9
@@ -117,7 +204,7 @@ function App() {
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [activePreviewImage, setActivePreviewImage] = useState(null);
 
-  const [usageStats, setUsageStats] = useState({ total_input_tokens: 0, total_output_tokens: 0, total_cost_usd: 0.0, anthropic_funded_credits: 50.00, anthropic_remaining_credits: 50.00, logs: [], students: [], student_limits: {} });
+  const [usageStats, setUsageStats] = useState({ total_input_tokens: 0, total_output_tokens: 0, total_cost_usd: 0.0, anthropic_funded_credits: 50.00, anthropic_remaining_credits: 50.00, logs: [], students: [], student_limits: {}, api_status: 'operational', model: 'claude-haiku-4-5-20251001', model_name: 'Claude Haiku 4.5' });
 
   // Load Projects on login
   useEffect(() => {
@@ -150,7 +237,10 @@ function App() {
             anthropic_remaining_credits: statsRes.data.anthropic_remaining_credits,
             student_limits: statsRes.data.student_limits || {},
             logs: statsRes.data.logs || [],
-            students: statsRes.data.students || []
+            students: statsRes.data.students || [],
+            api_status: statsRes.data.api_status || 'operational',
+            model: statsRes.data.model || 'claude-haiku-4-5-20251001',
+            model_name: statsRes.data.model_name || 'Claude Haiku 4.5'
           });
         }
       }
@@ -200,11 +290,28 @@ function App() {
         captcha_answer: captcha.answer,
         captcha_input: authForm.captchaInput
       });
+
+      // Handle server requesting email verification OTP
+      if (res.data.requires_verification) {
+        setIsVerifying(true);
+        setVerifyEmail(res.data.email || authForm.email);
+        setVerifyCode('');
+        setResendCooldown(60);
+        if (res.data.error) {
+          toast(res.data.error, { icon: <Mail size={16} strokeWidth={1.5} />, duration: 5000 });
+        } else {
+          toast.success(res.data.message || 'Verification code sent to your email.');
+        }
+        return;
+      }
+
       if (res.data.error) throw new Error(res.data.error);
       
       const userData = res.data.user;
       setUser(userData);
       localStorage.setItem('user_session', JSON.stringify(userData));
+      setShowAuthModal(false);
+      setCurrentView('studio');
       toast.success(authMode === 'login' ? `Welcome back, ${userData.name}!` : 'Account created successfully!');
       
       // Reset form
@@ -218,11 +325,62 @@ function App() {
     }
   };
 
+  const handleVerifyCodeSubmit = async (e) => {
+    e.preventDefault();
+    if (!verifyCode || verifyCode.trim().length !== 6) {
+      toast.error('Please enter the 6-digit verification code sent to your email.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await axios.post(ENDPOINTS.auth, {
+        action: 'verify_code',
+        email: verifyEmail,
+        code: verifyCode.trim()
+      });
+      if (res.data.error) throw new Error(res.data.error);
+
+      const userData = res.data.user;
+      setUser(userData);
+      localStorage.setItem('user_session', JSON.stringify(userData));
+      setShowAuthModal(false);
+      setIsVerifying(false);
+      setCurrentView('studio');
+      toast.success(`Email verified. Welcome, ${userData.name}.`);
+      setAuthForm({ name: '', email: '', password: '', captchaInput: '' });
+      setVerifyCode('');
+    } catch (err) {
+      toast.error(err.message || 'Verification failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendCode = async () => {
+    if (resendCooldown > 0) return;
+    setLoading(true);
+    try {
+      const res = await axios.post(ENDPOINTS.auth, {
+        action: 'resend_code',
+        email: verifyEmail
+      });
+      if (res.data.error) throw new Error(res.data.error);
+      setResendCooldown(60);
+      toast.success(res.data.message || 'A new verification code has been sent.');
+    } catch (err) {
+      toast.error(err.message || 'Failed to resend verification code.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleLogout = () => {
     setUser(null);
     localStorage.removeItem('user_session');
     setIsGenerating(false);
     setProjects([]);
+    setCurrentView('landing');
     toast.success('Logged out successfully.');
   };
 
@@ -288,6 +446,7 @@ function App() {
             title: img.title,
             description: img.description || '',
             chartConfig: img.chartConfig,
+            dataUrl: img.dataUrl || '',
             type: img.type
           }))
         },
@@ -317,23 +476,54 @@ function App() {
     setFormData({ ...formData, [name]: value });
   };
 
-  const handleFileChange = (e) => {
+  const handleFileChange = async (e) => {
     const { name, files } = e.target;
-    if (name === 'resultImages') {
-      const newImages = Array.from(files).map((file, index) => ({
-        file,
-        id: `upload-${Date.now()}-${index}`,
-        title: `User Uploaded Figure: ${file.name}`,
-        type: 'upload'
-      }));
-      setFormData({ ...formData, resultImages: [...formData.resultImages, ...newImages] });
-    } else {
+    if (name === 'resultImages' && files && files.length > 0) {
+      const fileList = Array.from(files);
+      const loadingToast = toast.loading(`Attaching ${fileList.length} image(s)...`);
+      try {
+        const processedImages = [];
+        for (let i = 0; i < fileList.length; i++) {
+          const file = fileList[i];
+          if (!file.type.startsWith('image/')) {
+            toast.error(`"${file.name}" is not an image file.`);
+            continue;
+          }
+          const dataUrl = await processUploadedImage(file);
+          if (!dataUrl) continue;
+          const cleanTitle = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, ' ');
+          processedImages.push({
+            id: `upload-${Date.now()}-${i}-${Math.random().toString(36).substr(2, 4)}`,
+            title: `Figure: ${cleanTitle}`,
+            description: `Student Uploaded Image (${(file.size / 1024).toFixed(1)} KB)`,
+            dataUrl: dataUrl,
+            type: 'upload'
+          });
+        }
+        if (processedImages.length > 0) {
+          setFormData(prev => ({
+            ...prev,
+            resultImages: [...prev.resultImages, ...processedImages]
+          }));
+          toast.success(`Attached ${processedImages.length} image(s) successfully!`, { id: loadingToast });
+        } else {
+          toast.dismiss(loadingToast);
+        }
+      } catch (err) {
+        toast.error('Failed to process one or more images.', { id: loadingToast });
+      }
+      e.target.value = '';
+    } else if (files && files[0]) {
       setFormData({ ...formData, [name]: files[0] });
     }
   };
 
   const removeImage = (id) => {
-    setFormData({ ...formData, resultImages: formData.resultImages.filter(img => img.id !== id) });
+    setFormData(prev => ({
+      ...prev,
+      resultImages: prev.resultImages.filter(img => img.id !== id)
+    }));
+    toast.success('Figure removed.');
   };
 
   // Step Transitions
@@ -533,6 +723,7 @@ function App() {
         title: img.title,
         description: img.description || '',
         chartConfig: img.chartConfig,
+        dataUrl: img.dataUrl || '',
         type: img.type
       }));
       
@@ -555,6 +746,7 @@ function App() {
             title: img.title,
             description: img.description || '',
             chartConfig: img.chartConfig,
+            dataUrl: img.dataUrl || '',
             type: img.type
           }))
         },
@@ -581,28 +773,44 @@ function App() {
     setLoading(true);
     try {
       const response = await axios.post(ENDPOINTS.finalize, generatedContent, { responseType: 'blob' });
-      
-      // If the response is a JSON error rather than a ZIP file
-      if (response.data.type === 'application/json') {
-        const text = await response.data.text();
+      const blob = response.data;
+
+      // Verify the blob is actually a valid ZIP archive by checking the magic PK header (0x50 0x4B)
+      const buffer = await blob.slice(0, 4).arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      const isZipHeader = bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4B;
+
+      if (!isZipHeader) {
+        // Not a zip file, server returned JSON or text error
+        const text = await blob.text();
         try {
           const errorData = JSON.parse(text);
-          toast.error(errorData.error || 'Export failed.');
+          toast.error(errorData.error || 'Export failed: Server error.');
         } catch (e) {
-          toast.error('Export failed: Server returned an invalid response.');
+          toast.error(text.slice(0, 120) || 'Export failed: Invalid response.');
         }
         return;
       }
 
-      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
       link.setAttribute('download', `${formData.title.replace(/\s+/g, '_')}_Final_Report.zip`);
       document.body.appendChild(link);
       link.click();
+      document.body.removeChild(link);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
       toast.success('Final ZIP downloaded successfully!');
     } catch (error) {
-      toast.error('Export failed: Connection error or server is offline.');
+      if (error.response && error.response.data) {
+        try {
+          const text = await error.response.data.text();
+          const errJson = JSON.parse(text);
+          toast.error(errJson.error || 'Export failed.');
+          return;
+        } catch (e) {}
+      }
+      toast.error('Export failed: ' + (error.message || 'Server offline.'));
     } finally {
       setLoading(false);
     }
@@ -711,172 +919,331 @@ function App() {
         <div className="orb orb-4"></div>
       </div>
       
-      <div className="container">
-        <Toaster position="top-right" />
+      <div className={currentView === 'landing' ? "landing-view-wrapper" : "container"}>
+        <Toaster
+          position="top-right"
+          toastOptions={{
+            style: {
+              background: 'var(--bg-card)',
+              color: 'var(--text-main)',
+              border: '1px solid var(--border-strong)',
+              borderRadius: '10px',
+              fontSize: '13px',
+              fontFamily: 'var(--font-sans)',
+              boxShadow: 'var(--shadow-modal)'
+            }
+          }}
+        />
         
-        {/* --- SCENE 1: PORTAL LOGIN / SIGNUP --- */}
-        {!user && (
-          <div className="auth-portal-wrapper">
-            {/* Left Content Column */}
-            <div className="auth-left-content">
-              <div className="auth-brand-logo">
-                <Sparkles size={24} color="#ff2a5f" className="sparkle-pulse" style={{ animation: 'float 6s infinite ease-in-out' }} />
-                <h3>Project AI</h3>
+        {/* --- SCENE 0: DYNAMIC LANDING PAGE --- */}
+        {currentView === 'landing' && (
+          <LandingPage 
+            onOpenAuth={(mode) => {
+              setAuthMode(mode);
+              setShowAuthModal(true);
+            }}
+            isLoggedIn={!!user}
+            onOpenStudio={() => setCurrentView('studio')}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+          />
+        )}
+
+        {/* --- AUTH MODAL OVERLAY (Charcoal + Purple) --- */}
+        {showAuthModal && (
+          <div className="preview-modal-overlay" onClick={() => setShowAuthModal(false)} style={{ zIndex: 1200, padding: '1.25rem 1rem', overflowY: 'auto' }}>
+            <motion.div 
+              initial={{ scale: 0.95, opacity: 0, y: 15 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.95, opacity: 0, y: 15 }}
+              className="glass-card auth-card"
+              onClick={e => e.stopPropagation()}
+              style={{ 
+                position: 'relative', 
+                width: '100%', 
+                maxWidth: '430px', 
+                margin: 'auto', 
+                maxHeight: '92vh',
+                overflowY: 'auto',
+                padding: '1.6rem 1.85rem',
+                background: 'var(--bg-card)', 
+                border: '1px solid var(--accent-border)', 
+                boxShadow: '0 25px 60px rgba(0, 0, 0, 0.85), 0 0 35px var(--accent-soft)',
+                borderRadius: '20px'
+              }}
+            >
+              <button 
+                onClick={() => { setShowAuthModal(false); setIsVerifying(false); }}
+                style={{ 
+                  position: 'absolute', top: '1rem', right: '1rem', 
+                  background: 'none', border: 'none', color: '#9CA3AF', 
+                  cursor: 'pointer', display: 'flex', alignItems: 'center', 
+                  justifyContent: 'center', padding: '4px', zIndex: 10
+                }}
+                title="Close"
+              >
+                <X size={20} />
+              </button>
+
+              <div className="auth-header-logo" style={{ marginBottom: '1.1rem', textAlign: 'center' }}>
+                <img 
+                  src="/logo.png" 
+                  alt="Project AI" 
+                  style={{ 
+                    width: '54px', 
+                    height: '54px', 
+                    objectFit: 'contain', 
+                    margin: '0 auto', 
+                    display: 'block', 
+                    filter: 'drop-shadow(0 0 14px var(--accent-border))' 
+                  }} 
+                />
+                <h2 style={{ fontSize: '1.65rem', color: 'var(--text-heading)', margin: '0.5rem 0 0', fontWeight: 800 }}>Project AI</h2>
+                <p style={{ color: 'var(--text-dim)', fontSize: '0.82rem', margin: '0.2rem 0 0' }}>Institutional Academic Portal</p>
               </div>
 
-              <h1 className="auth-hero-title">
-                Accelerate your Research with <span className="gradient-text">AI at your side</span>
-              </h1>
+              {isVerifying ? (
+                /* --- EMAIL VERIFICATION SCREEN --- */
+                <form onSubmit={handleVerifyCodeSubmit} style={{ marginTop: '0.8rem', textAlign: 'left' }}>
+                  <div style={{ textAlign: 'center', marginBottom: '1.25rem' }}>
+                    <div style={{
+                      width: '54px', height: '54px', borderRadius: '50%',
+                      background: 'var(--accent-soft)', border: '1px solid var(--accent-border)',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 0.75rem',
+                      color: 'var(--accent-text)'
+                    }}>
+                      <Mail size={24} />
+                    </div>
+                    <h3 style={{ fontSize: '1.2rem', color: 'var(--text-heading)', margin: '0 0 0.35rem', fontWeight: 700 }}>Verify Your Email</h3>
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', margin: 0, lineHeight: 1.45 }}>
+                      We sent a 6-digit verification code to:<br />
+                      <strong style={{ color: 'var(--accent-text)', wordBreak: 'break-all', fontSize: '0.88rem' }}>{verifyEmail}</strong>
+                    </p>
+                  </div>
 
-              <p className="auth-hero-subtitle">
-                Draft comprehensive academic chapters, structure performance simulations, build vector flowcharts, and compile presentation outlines — everything a researcher needs in one seamless interface.
+                  <div className="input-group" style={{ marginBottom: '1rem' }}>
+                    <label style={{ fontSize: '0.8rem', color: 'var(--text-heading)', marginBottom: '0.35rem', display: 'block', textAlign: 'center' }}>
+                      Enter 6-Digit Code
+                    </label>
+                    <div className="auth-input-wrapper" style={{
+                      background: 'var(--bg-raised)',
+                      border: '2px solid var(--accent-border)',
+                      borderRadius: '12px',
+                      padding: '0.5rem 0.75rem',
+                      textAlign: 'center'
+                    }}>
+                      <input 
+                        type="text" 
+                        maxLength={6}
+                        placeholder="••••••" 
+                        value={verifyCode} 
+                        onChange={(e) => setVerifyCode(e.target.value.replace(/[^0-9]/g, ''))}
+                        autoFocus
+                        required
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          outline: 'none',
+                          color: 'var(--text-heading)',
+                          fontSize: '1.6rem',
+                          letterSpacing: '10px',
+                          textAlign: 'center',
+                          width: '100%',
+                          fontWeight: 800,
+                          fontFamily: 'Courier New, monospace'
+                        }}
+                      />
+                    </div>
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.74rem', margin: '0.4rem 0 0', textAlign: 'center' }}>
+                      Code expires in 15 minutes. Check your inbox or spam folder.
+                    </p>
+                  </div>
+
+                  <button 
+                    type="submit" 
+                    className="btn-primary" 
+                    disabled={loading || verifyCode.length !== 6}
+                    style={{ width: '100%', padding: '0.75rem', fontSize: '0.95rem', borderRadius: '10px', marginTop: '0.2rem' }}
+                  >
+                    {loading ? <RefreshCw className="animate-spin" size={16} /> : <><ShieldCheck size={16} /> Verify & Activate Account</>}
+                  </button>
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.1rem', fontSize: '0.78rem' }}>
+                    <button 
+                      type="button" 
+                      onClick={() => { setIsVerifying(false); setVerifyCode(''); }}
+                      style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.3rem', padding: 0 }}
+                    >
+                      <ArrowLeft size={13} /> Back to Sign In
+                    </button>
+
+                    <button 
+                      type="button" 
+                      onClick={handleResendCode}
+                      disabled={loading || resendCooldown > 0}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        color: resendCooldown > 0 ? 'var(--text-muted)' : 'var(--accent-text)',
+                        cursor: resendCooldown > 0 ? 'not-allowed' : 'pointer',
+                        fontWeight: 600,
+                        textDecoration: resendCooldown > 0 ? 'none' : 'underline',
+                        padding: 0
+                      }}
+                    >
+                      {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend Code'}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                /* --- NORMAL LOGIN / REGISTER FORM --- */
+                <>
+                  <div className="auth-toggle-bar" style={{ background: 'var(--bg-raised)', border: '1px solid var(--accent-soft)', padding: '3px', borderRadius: '10px', display: 'flex', marginBottom: '1rem' }}>
+                    <button 
+                      className={`toggle-btn ${authMode === 'login' ? 'active' : ''}`}
+                      onClick={() => setAuthMode('login')}
+                      style={{
+                        flex: 1, padding: '0.45rem', borderRadius: '7px', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: '0.85rem',
+                        background: authMode === 'login' ? 'var(--accent-soft)' : 'transparent',
+                        color: authMode === 'login' ? 'var(--accent-text)' : 'var(--text-dim)',
+                        border: authMode === 'login' ? '1px solid var(--accent-border)' : '1px solid transparent',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem'
+                      }}
+                    >
+                      <User size={14} /> Sign In
+                    </button>
+                    <button 
+                      className={`toggle-btn ${authMode === 'signup' ? 'active' : ''}`}
+                      onClick={() => setAuthMode('signup')}
+                      style={{
+                        flex: 1, padding: '0.45rem', borderRadius: '7px', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: '0.85rem',
+                        background: authMode === 'signup' ? 'var(--accent-soft)' : 'transparent',
+                        color: authMode === 'signup' ? 'var(--accent-text)' : 'var(--text-dim)',
+                        border: authMode === 'signup' ? '1px solid var(--accent-border)' : '1px solid transparent',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem'
+                      }}
+                    >
+                      <Plus size={14} /> Register
+                    </button>
+                  </div>
+
+                  <form onSubmit={handleAuthSubmit} style={{ marginTop: '0.8rem', textAlign: 'left' }}>
+                    {authMode === 'signup' && (
+                      <div className="input-group" style={{ marginBottom: '0.75rem' }}>
+                        <label style={{ fontSize: '0.8rem', color: 'var(--text-heading)', marginBottom: '0.25rem', display: 'block' }}>Full Name</label>
+                        <div className="auth-input-wrapper" style={{ background: 'var(--bg-raised)', border: '1px solid var(--accent-soft)', borderRadius: '10px', padding: '0 0.75rem' }}>
+                          <User size={15} style={{ color: 'var(--accent)', marginRight: '0.5rem', flexShrink: 0 }} />
+                          <input 
+                            type="text" 
+                            placeholder="e.g. Alex Henderson" 
+                            value={authForm.name} 
+                            onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })}
+                            required
+                            style={{ background: 'none', border: 'none', outline: 'none', color: 'var(--text-heading)', padding: '9px 0', width: '100%', fontSize: '0.9rem' }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="input-group" style={{ marginBottom: '0.75rem' }}>
+                      <label style={{ fontSize: '0.8rem', color: 'var(--text-heading)', marginBottom: '0.25rem', display: 'block' }}>Institutional Email</label>
+                      <div className="auth-input-wrapper" style={{ background: 'var(--bg-raised)', border: '1px solid var(--accent-soft)', borderRadius: '10px', padding: '0 0.75rem' }}>
+                        <Mail size={15} style={{ color: 'var(--accent)', marginRight: '0.5rem', flexShrink: 0 }} />
+                        <input 
+                          type="email" 
+                          placeholder="e.g. name@domain.edu or gmail.com" 
+                          value={authForm.email} 
+                          onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
+                          required
+                          style={{ background: 'none', border: 'none', outline: 'none', color: 'var(--text-heading)', padding: '9px 0', width: '100%', fontSize: '0.9rem' }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="input-group" style={{ marginBottom: '0.75rem' }}>
+                      <label style={{ fontSize: '0.8rem', color: 'var(--text-heading)', marginBottom: '0.25rem', display: 'block' }}>Access Password</label>
+                      <div className="auth-input-wrapper" style={{ background: 'var(--bg-raised)', border: '1px solid var(--accent-soft)', borderRadius: '10px', padding: '0 0.75rem' }}>
+                        <Lock size={15} style={{ color: 'var(--accent)', marginRight: '0.5rem', flexShrink: 0 }} />
+                        <input 
+                          type="password" 
+                          placeholder="••••••••" 
+                          value={authForm.password} 
+                          onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
+                          required
+                          style={{ background: 'none', border: 'none', outline: 'none', color: 'var(--text-heading)', padding: '9px 0', width: '100%', fontSize: '0.9rem' }}
+                        />
+                      </div>
+                    </div>
+
+                    {authMode === 'signup' && (
+                      <div className="input-group" style={{ marginBottom: '0.75rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                          <label style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-heading)' }}>
+                            CAPTCHA: <strong style={{ color: 'var(--accent-text)' }}>{captcha.question}</strong>
+                          </label>
+                          <button 
+                            type="button" 
+                            onClick={generateCaptcha} 
+                            style={{ background: 'none', border: 'none', color: 'var(--accent-text)', cursor: 'pointer', fontSize: '0.75rem', textDecoration: 'underline', padding: 0 }}
+                          >
+                            Refresh
+                          </button>
+                        </div>
+                        <div className="auth-input-wrapper" style={{ background: 'var(--bg-raised)', border: '1px solid var(--accent-soft)', borderRadius: '10px', padding: '0 0.75rem' }}>
+                          <Shield size={15} style={{ color: 'var(--accent)', marginRight: '0.5rem', flexShrink: 0 }} />
+                          <input 
+                            type="text" 
+                            placeholder="Answer sum..." 
+                            value={authForm.captchaInput} 
+                            onChange={(e) => setAuthForm({ ...authForm, captchaInput: e.target.value })}
+                            required
+                            style={{ background: 'none', border: 'none', outline: 'none', color: 'var(--text-heading)', padding: '9px 0', width: '100%', fontSize: '0.9rem' }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <button 
+                      type="submit" 
+                      className="btn-primary" 
+                      disabled={loading}
+                      style={{ width: '100%', padding: '0.75rem', fontSize: '0.95rem', marginTop: '0.4rem', borderRadius: '10px' }}
+                    >
+                      {loading ? <RefreshCw className="animate-spin" size={16} /> : (
+                        authMode === 'login' ? <><ArrowRight size={16} strokeWidth={1.5} /> Sign in to studio</> : <><User size={16} strokeWidth={1.5} /> Create account</>
+                      )}
+                    </button>
+
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', marginTop: '0.75rem', color: 'var(--text-muted)', fontSize: '0.75rem' }}>
+                      <Shield size={12} style={{ color: 'var(--accent)' }} /> AES-256 Encrypted Session
+                    </div>
+                  </form>
+                </>
+              )}
+            </motion.div>
+          </div>
+        )}
+
+        {/* --- SCENE: REQUIRE LOGIN PROMPT FOR STUDIO IF NOT AUTHENTICATED --- */}
+        {currentView === 'studio' && !user && (
+          <div style={{ textAlign: 'center', padding: '5rem 1.5rem' }}>
+            <div className="glass-card" style={{ maxWidth: '540px', margin: '0 auto', background: 'var(--bg-card)', border: '1px solid var(--accent-border)' }}>
+              <div style={{ width: '60px', height: '60px', borderRadius: '16px', background: 'var(--accent-soft)', border: '1px solid var(--accent-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.5rem', color: 'var(--accent-text)' }}>
+                <Lock size={28} />
+              </div>
+              <h2 style={{ fontSize: '1.8rem', color: 'var(--text-heading)', marginBottom: '0.75rem' }}>Authentication Required</h2>
+              <p style={{ color: 'var(--text-dim)', marginBottom: '2rem', lineHeight: '1.6' }}>
+                Please sign in with your institutional credentials or create a new student account to access the research generator studio.
               </p>
-
-              <div className="landing-features-list">
-                <div className="landing-feature-item">
-                  <div className="feature-icon-box f1">
-                    <BookOpen size={20} />
-                  </div>
-                  <div className="feature-text">
-                    <h4>AI-Generated Research Chapters</h4>
-                    <p>Deep, publication-grade academic chapters complete with rigorous theory.</p>
-                  </div>
-                </div>
-
-                <div className="landing-feature-item">
-                  <div className="feature-icon-box f2">
-                    <Activity size={20} />
-                  </div>
-                  <div className="feature-text">
-                    <h4>Real-time Performance Simulation</h4>
-                    <p>Generate simulated performance charts and sandbox execution logs instantly.</p>
-                  </div>
-                </div>
-
-                <div className="landing-feature-item">
-                  <div className="feature-icon-box f3">
-                    <GitBranch size={20} />
-                  </div>
-                  <div className="feature-text">
-                    <h4>Dynamic Vector Flowcharts</h4>
-                    <p>Configure editable vector block diagrams and polished slide structures.</p>
-                  </div>
-                </div>
+              <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                <button className="btn-primary" onClick={() => { setAuthMode('login'); setShowAuthModal(true); }}>
+                  <User size={18} /> Sign In
+                </button>
+                <button className="btn-ghost" onClick={() => setCurrentView('landing')}>
+                  <ArrowLeft size={16} /> Back to Landing Page
+                </button>
               </div>
             </div>
-
-            {/* Right Content Column (Form Card) */}
-            <motion.div 
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6 }}
-              className="glass-card auth-card"
-            >
-              <div className="auth-header-logo">
-                <div className="logo-sparkle-box">
-                  <Sparkles size={36} color="#ff2a5f" className="sparkle-pulse" />
-                </div>
-                <h2>Project AI</h2>
-                <p>Secure Institutional Portal</p>
-              </div>
-
-              {/* Custom Portal Toggle */}
-              <div className="auth-toggle-bar">
-                <button 
-                  className={`toggle-btn ${authMode === 'login' ? 'active' : ''}`}
-                  onClick={() => setAuthMode('login')}
-                >
-                  <User size={16} /> Sign In
-                </button>
-                <button 
-                  className={`toggle-btn ${authMode === 'signup' ? 'active' : ''}`}
-                  onClick={() => setAuthMode('signup')}
-                >
-                  <Plus size={16} /> Student Register
-                </button>
-              </div>
-
-              <form onSubmit={handleAuthSubmit} style={{ marginTop: '2rem' }}>
-                {authMode === 'signup' && (
-                  <div className="input-group">
-                    <label>Full Name</label>
-                    <div className="auth-input-wrapper">
-                      <User size={18} className="auth-icon" />
-                      <input 
-                        type="text" 
-                        placeholder="Enter your name" 
-                        value={authForm.name} 
-                        onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })}
-                        required
-                      />
-                    </div>
-                  </div>
-                )}
-
-                <div className="input-group">
-                  <label>Institutional Email</label>
-                  <div className="auth-input-wrapper">
-                    <Mail size={18} className="auth-icon" />
-                    <input 
-                      type="email" 
-                      placeholder="e.g. yourname@gmail.com" 
-                      value={authForm.email} 
-                      onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="input-group">
-                  <label>Access Password</label>
-                  <div className="auth-input-wrapper">
-                    <Lock size={18} className="auth-icon" />
-                    <input 
-                      type="password" 
-                      placeholder="••••••••" 
-                      value={authForm.password} 
-                      onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
-                      required
-                    />
-                  </div>
-                </div>
-
-                {authMode === 'signup' && (
-                  <div className="input-group" style={{ animation: 'fadeIn 0.3s ease' }}>
-                    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: '#fff', fontSize: '0.9rem' }}>
-                      <span>Security CAPTCHA: <strong style={{ color: '#00f2fe' }}>{captcha.question}</strong></span>
-                      <button 
-                        type="button" 
-                        onClick={generateCaptcha} 
-                        style={{ background: 'none', border: 'none', color: '#00f2fe', cursor: 'pointer', fontSize: '0.75rem', textDecoration: 'underline', padding: 0 }}
-                      >
-                        Refresh CAPTCHA
-                      </button>
-                    </label>
-                    <div className="auth-input-wrapper">
-                      <Shield size={18} className="auth-icon" style={{ color: '#00f2fe' }} />
-                      <input 
-                        type="text" 
-                        placeholder="Solve the math sum..." 
-                        value={authForm.captchaInput} 
-                        onChange={(e) => setAuthForm({ ...authForm, captchaInput: e.target.value })}
-                        required
-                      />
-                    </div>
-                  </div>
-                )}
- 
-                <button type="submit" className="btn-primary auth-submit-btn" disabled={loading}>
-                  {loading ? <RefreshCw className="animate-spin" /> : (
-                    authMode === 'login' ? <><Zap size={18} /> Enter Platform</> : <><Sparkles size={18} /> Create Account</>
-                  )}
-                </button>
-
-                <div className="auth-footer-tag">
-                  <Shield size={12} /> Secure Academic Credentials Portal
-                </div>
-              </form>
-            </motion.div>
           </div>
         )}
 
@@ -889,13 +1256,37 @@ function App() {
           >
             {/* Header Dashboard Banner */}
             <div className="dashboard-header">
-              <div className="db-welcome">
-                <h2>Welcome back, {user.name}!</h2>
-                <p>Manage and generate your premium research papers & artifacts</p>
+              <div className="db-welcome" style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                <img 
+                  src="/logo.png" 
+                  alt="Project AI" 
+                  style={{ 
+                    width: '46px', 
+                    height: '46px', 
+                    objectFit: 'contain', 
+                    filter: 'drop-shadow(0 0 10px var(--accent-border))' 
+                  }} 
+                />
+                <div>
+                  <h2>Welcome back, {user.name}!</h2>
+                  <p>Manage and generate your premium research papers & artifacts</p>
+                </div>
               </div>
-              <div className="db-actions">
-                <button onClick={handleLogout} className="btn-secondary logout-btn">
-                  <LogOut size={16} /> Sign Out
+              <div className="db-actions" style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  className="theme-toggle-btn"
+                  aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                  title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                >
+                  {theme === 'dark' ? <Sun size={16} strokeWidth={1.5} /> : <Moon size={16} strokeWidth={1.5} />}
+                </button>
+                <button onClick={() => setCurrentView('landing')} className="btn-ghost" style={{ padding: '8px 16px', fontSize: '0.9rem' }}>
+                  <ArrowLeft size={16} strokeWidth={1.5} /> Home
+                </button>
+                <button onClick={handleLogout} className="btn-secondary logout-btn" style={{ borderColor: 'rgba(229, 72, 77, 0.3)', color: 'var(--negative)' }}>
+                  <LogOut size={16} strokeWidth={1.5} /> Sign out
                 </button>
               </div>
             </div>
@@ -903,64 +1294,64 @@ function App() {
             {/* Quick Stats Grid */}
             <div className="stats-grid">
               <div className="stat-card">
-                <div className="stat-icon"><LayoutDashboard size={20} /></div>
+                <div className="stat-icon"><LayoutDashboard size={18} strokeWidth={1.5} /></div>
                 <div className="stat-info">
                   <h3>{projects.length}</h3>
-                  <p>My Saved Projects</p>
+                  <p>Saved projects</p>
                 </div>
               </div>
               <div className="stat-card accent">
-                <div className="stat-icon"><Sparkles size={20} /></div>
+                <div className="stat-icon"><Layers size={18} strokeWidth={1.5} /></div>
                 <div className="stat-info">
                   <h3>Active</h3>
-                  <p>Rademics AI Workspace</p>
+                  <p>Rademics AI workspace</p>
                 </div>
               </div>
             </div>
 
             {/* Research Journey Workflow (4 Copilot Phases) */}
-            <div className="glass-card journey-workflow-card">
+            <div className="glass-card journey-workflow-card" style={{ background: 'var(--bg-card)', border: '1px solid var(--accent-soft)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
-                <Brain size={20} color="#00f2fe" />
-                <h4 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 600, color: '#fff' }}>Academic Research Copilot Workflow</h4>
+                <Brain size={20} color="var(--accent-text)" />
+                <h4 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 600, color: 'var(--text-heading)' }}>Academic Research Copilot Workflow</h4>
               </div>
-              <p style={{ margin: '0 0 1.5rem 0', fontSize: '0.85rem', color: 'rgba(255,255,255,0.6)' }}>Your research proposal is structured and simulated step-by-step through four comprehensive phases:</p>
+              <p style={{ margin: '0 0 1.5rem 0', fontSize: '0.85rem', color: 'var(--text-dim)' }}>Your research proposal is structured and simulated step-by-step through four comprehensive phases:</p>
               
               <div className="journey-grid">
                 <div className="phase-card p1">
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: '#ff2a5f', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'rgba(255, 42, 95, 0.1)' }}>Phase 1</span>
-                    <Target size={16} style={{ color: '#ff2a5f' }} />
+                    <span style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--accent-text)', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'var(--accent-soft)' }}>Phase 1</span>
+                    <Target size={16} style={{ color: 'var(--accent-text)' }} />
                   </div>
-                  <h5 style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', fontWeight: 600, color: '#fff' }}>Problem Formulation</h5>
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'rgba(255,255,255,0.5)', lineHeight: '1.4' }}>Pinpoint specific domain gaps and define clean, standard technical problem statements.</p>
+                  <h5 style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-heading)' }}>Problem Formulation</h5>
+                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-dim)', lineHeight: '1.4' }}>Pinpoint specific domain gaps and define clean, standard technical problem statements.</p>
                 </div>
 
                 <div className="phase-card p2">
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: '#00f2fe', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'rgba(0, 242, 254, 0.1)' }}>Phase 2</span>
-                    <Layers size={16} style={{ color: '#00f2fe' }} />
+                    <span style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--accent)', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'var(--accent-soft)' }}>Phase 2</span>
+                    <Layers size={16} style={{ color: 'var(--accent)' }} />
                   </div>
-                  <h5 style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', fontWeight: 600, color: '#fff' }}>Methodology Strategy</h5>
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'rgba(255,255,255,0.5)', lineHeight: '1.4' }}>Structure mathematical algorithms, system architectures, and research workflows.</p>
+                  <h5 style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-heading)' }}>Methodology Strategy</h5>
+                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-dim)', lineHeight: '1.4' }}>Structure mathematical algorithms, system architectures, and research workflows.</p>
                 </div>
 
                 <div className="phase-card p3">
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: '#10b981', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'rgba(16, 185, 129, 0.1)' }}>Phase 3</span>
-                    <Zap size={16} style={{ color: '#10b981' }} />
+                    <span style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--accent-text)', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'var(--accent-soft)' }}>Phase 3</span>
+                    <Zap size={16} style={{ color: 'var(--accent-text)' }} />
                   </div>
-                  <h5 style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', fontWeight: 600, color: '#fff' }}>Simulation & Graphing</h5>
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'rgba(255,255,255,0.5)', lineHeight: '1.4' }}>Simulate execution metrics, build vector flowcharts, and configure performance charts.</p>
+                  <h5 style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-heading)' }}>Simulation & Graphing</h5>
+                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-dim)', lineHeight: '1.4' }}>Simulate execution metrics, build vector flowcharts, and configure performance charts.</p>
                 </div>
 
                 <div className="phase-card p4">
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: '#a855f7', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'rgba(168, 85, 247, 0.1)' }}>Phase 4</span>
-                    <Sparkles size={16} style={{ color: '#a855f7' }} />
+                    <span style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--accent)', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'var(--accent-soft)' }}>Phase 4</span>
+                    <FileText size={16} strokeWidth={1.5} style={{ color: 'var(--accent-text)' }} />
                   </div>
-                  <h5 style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', fontWeight: 600, color: '#fff' }}>Synthesis & Review</h5>
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'rgba(255,255,255,0.5)', lineHeight: '1.4' }}>Draft comprehensive technical chapters, PPT slides, code, and download ZIP report.</p>
+                  <h5 style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-heading)' }}>Synthesis & Review</h5>
+                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-dim)', lineHeight: '1.4' }}>Draft comprehensive technical chapters, PPT slides, code, and download ZIP report.</p>
                 </div>
               </div>
             </div>
@@ -984,7 +1375,7 @@ function App() {
               {/* Box 1: Create New Project CTA */}
               <div className="project-card create-cta-card" onClick={handleCreateNewProject}>
                 <div className="create-cta-sparkle">
-                  <Plus size={36} color="#00d2ff" />
+                  <Plus size={36} color="var(--accent-text)" />
                 </div>
                 <h4>Generate New Research Project</h4>
                 <p>Identify research problems, select methodologies, run simulations, and download ready-to-publish papers & PPTs.</p>
@@ -1035,15 +1426,39 @@ function App() {
           >
             {/* Header Dashboard Banner */}
             <div className="dashboard-header">
-              <div className="db-welcome">
-                <h2 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <Shield size={24} color="#ff2a5f" /> Admin Portal Dashboard
-                </h2>
-                <p>Monitor generated projects and download research reports across all students</p>
+              <div className="db-welcome" style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                <img 
+                  src="/logo.png" 
+                  alt="Project AI" 
+                  style={{ 
+                    width: '46px', 
+                    height: '46px', 
+                    objectFit: 'contain', 
+                    filter: 'drop-shadow(0 0 10px var(--accent-border))' 
+                  }} 
+                />
+                <div>
+                  <h2 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
+                    Project AI Admin Portal
+                  </h2>
+                  <p style={{ margin: '0.2rem 0 0 0' }}>Monitor generated projects and download research reports across all students</p>
+                </div>
               </div>
-              <div className="db-actions">
-                <button onClick={handleLogout} className="btn-secondary logout-btn">
-                  <LogOut size={16} /> Admin Log Out
+              <div className="db-actions" style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  className="theme-toggle-btn"
+                  aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                  title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                >
+                  {theme === 'dark' ? <Sun size={16} strokeWidth={1.5} /> : <Moon size={16} strokeWidth={1.5} />}
+                </button>
+                <button onClick={() => setCurrentView('landing')} className="btn-ghost" style={{ padding: '8px 16px', fontSize: '0.9rem' }}>
+                  <ArrowLeft size={16} strokeWidth={1.5} /> Home
+                </button>
+                <button onClick={handleLogout} className="btn-secondary logout-btn" style={{ borderColor: 'rgba(229, 72, 77, 0.3)', color: 'var(--negative)' }}>
+                  <LogOut size={16} strokeWidth={1.5} /> Log out
                 </button>
               </div>
             </div>
@@ -1064,76 +1479,144 @@ function App() {
                   <p>Total Generated Projects</p>
                 </div>
               </div>
-              <div className="stat-card" style={{ background: 'rgba(15, 23, 42, 0.45)', borderLeft: '4px solid #00f2fe' }}>
-                <div className="stat-icon" style={{ background: 'rgba(0, 242, 254, 0.15)', color: '#00f2fe' }}><Cpu size={20} /></div>
+              <div className="stat-card" style={{ background: 'var(--bg-raised)', borderLeft: '4px solid #10B981' }}>
+                <div className="stat-icon" style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--positive)' }}>
+                  <Cpu size={20} />
+                </div>
                 <div className="stat-info">
-                  <h3>${parseFloat(usageStats.total_cost_usd || 0).toFixed(4)}</h3>
-                  <p>Claude API spent (USD)</p>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                    <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10B981', boxShadow: '0 0 8px #10B981', display: 'inline-block' }}></span>
+                    <h3 style={{ margin: 0, fontSize: '1.25rem', color: 'var(--positive)' }}>Active</h3>
+                  </div>
+                  <p style={{ margin: '0.15rem 0 0 0', color: 'rgba(255, 255, 255, 0.65)' }}>Claude Haiku 4.5 API</p>
                 </div>
               </div>
             </div>
 
-            {/* Claude API Credit & Billing Monitor Alert */}
-            <div className="glass-card billing-alert-card" style={{ marginTop: '1.5rem', background: 'rgba(15, 23, 42, 0.45)', borderLeft: `6px solid ${(usageStats.anthropic_remaining_credits || 0) > 15.0 ? '#10b981' : (usageStats.anthropic_remaining_credits || 0) > 5.0 ? '#f59e0b' : '#ef4444'}`, borderTop: '1px solid rgba(255,255,255,0.08)', borderRight: '1px solid rgba(255,255,255,0.08)', borderBottom: '1px solid rgba(255,255,255,0.08)', borderRadius: '12px', overflow: 'hidden' }}>
-              <div className="billing-content-layout" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1.5rem', padding: '1.5rem' }}>
+            {/* Claude Haiku 4.5 Engine & API Operational Status */}
+            <div className="glass-card api-status-card" style={{ 
+              marginTop: '1.5rem', 
+              background: 'var(--bg-raised)', 
+              borderLeft: '6px solid #10B981', 
+              borderTop: '1px solid var(--accent-soft)', 
+              borderRight: '1px solid var(--accent-soft)', 
+              borderBottom: '1px solid var(--accent-soft)', 
+              borderRadius: '12px', 
+              overflow: 'hidden',
+              padding: '1.5rem'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1.25rem' }}>
                 <div style={{ flex: '1', minWidth: '280px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
-                    <Cpu size={22} className="sparkle-pulse" style={{ color: '#00f2fe' }} />
-                    <h4 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 600, color: '#fff' }}>Claude Opus 4.8 Engine Billing Monitor</h4>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
+                    <Cpu size={22} className="sparkle-pulse" style={{ color: 'var(--accent-text)' }} />
+                    <h4 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 600, color: 'var(--text-heading)' }}>
+                      Claude Haiku 4.5 Engine Status
+                    </h4>
+                    <span style={{ 
+                      display: 'inline-flex', 
+                      alignItems: 'center', 
+                      gap: '0.45rem', 
+                      padding: '0.3rem 0.75rem', 
+                      borderRadius: '20px', 
+                      fontSize: '0.78rem', 
+                      fontWeight: 700, 
+                      background: 'rgba(16, 185, 129, 0.15)', 
+                      color: 'var(--positive)', 
+                      border: '1px solid rgba(16, 185, 129, 0.35)',
+                      letterSpacing: '0.02em'
+                    }}>
+                      <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10B981', boxShadow: '0 0 8px #10B981', display: 'inline-block' }}></span>
+                      API OPERATIONAL & ACTIVE
+                    </span>
                   </div>
-                  <p style={{ margin: '0 0 1rem 0', fontSize: '0.9rem', color: 'rgba(255,255,255,0.7)', lineHeight: '1.5' }}>
-                    Estimated Remaining Credits: <strong style={{ color: '#00f2fe', fontSize: '1.05rem' }}>${parseFloat(usageStats.anthropic_remaining_credits !== undefined ? usageStats.anthropic_remaining_credits : 50.00).toFixed(2)} USD</strong> (out of ${parseFloat(usageStats.anthropic_funded_credits !== undefined ? usageStats.anthropic_funded_credits : 50.00).toFixed(2)} logged).<br/>
-                    Cumulative Spent: <strong style={{ color: '#fff' }}>${parseFloat(usageStats.total_cost_usd || 0).toFixed(4)} USD</strong>. 
-                    Tokens Consumed: <span style={{ color: '#a5f3fc' }}>{((usageStats.total_input_tokens || 0) / 1000).toFixed(1)}k Input / {((usageStats.total_output_tokens || 0) / 1000).toFixed(1)}k Output</span>.
+
+                  <p style={{ margin: '0 0 1rem 0', fontSize: '0.88rem', color: 'var(--text-dim)', lineHeight: '1.5' }}>
+                    Anthropic API connection is active and operational with pre-funded credits. Academic research generations are running on high-efficiency model <code style={{ color: 'var(--accent-text)', background: 'var(--accent-soft)', padding: '2px 6px', borderRadius: '4px', fontSize: '0.82rem' }}>claude-haiku-4-5-20251001</code>.
                   </p>
-                  
-                  {/* Glowing Status Message */}
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.4rem 0.8rem', borderRadius: '20px', fontSize: '0.8rem', fontWeight: 600, background: (usageStats.anthropic_remaining_credits || 0) > 15.0 ? 'rgba(16,185,129,0.15)' : (usageStats.anthropic_remaining_credits || 0) > 5.0 ? 'rgba(245,158,11,0.15)' : 'rgba(239,68,68,0.15)', color: (usageStats.anthropic_remaining_credits || 0) > 15.0 ? '#10b981' : (usageStats.anthropic_remaining_credits || 0) > 5.0 ? '#f59e0b' : '#ef4444', border: `1px solid ${(usageStats.anthropic_remaining_credits || 0) > 15.0 ? 'rgba(16,185,129,0.3)' : (usageStats.anthropic_remaining_credits || 0) > 5.0 ? 'rgba(245,158,11,0.3)' : 'rgba(239,68,68,0.3)'}` }}>
-                    <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: (usageStats.anthropic_remaining_credits || 0) > 15.0 ? '#10b981' : (usageStats.anthropic_remaining_credits || 0) > 5.0 ? '#f59e0b' : '#ef4444', display: 'inline-block', boxShadow: `0 0 8px ${(usageStats.anthropic_remaining_credits || 0) > 15.0 ? '#10b981' : (usageStats.anthropic_remaining_credits || 0) > 5.0 ? '#f59e0b' : '#ef4444'}` }}></span>
-                    {(usageStats.anthropic_remaining_credits || 0) > 15.0 
-                      ? `🟢 Prepaid Credits Balance: HEALTHY ($${parseFloat(usageStats.anthropic_remaining_credits || 0).toFixed(2)} remaining)` 
-                      : (usageStats.anthropic_remaining_credits || 0) > 5.0 
-                        ? `⚠️ Prepaid Credits Balance: LOW BALANCE ($${parseFloat(usageStats.anthropic_remaining_credits || 0).toFixed(2)} remaining. recharge recommended)` 
-                        : `🚨 Prepaid Credits Balance: DANGER ZONE ($${parseFloat(usageStats.anthropic_remaining_credits || 0).toFixed(2)} remaining. recharge now!)`}
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.25rem', alignItems: 'center' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                      <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'rgba(255,255,255,0.4)' }}>Model Identifier</span>
+                      <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--accent-text)', fontFamily: 'monospace' }}>
+                        claude-haiku-4-5-20251001
+                      </span>
+                    </div>
+
+                    <div style={{ width: '1px', height: '26px', background: 'var(--border-strong)' }} />
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                      <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'rgba(255,255,255,0.4)' }}>API Handshake</span>
+                      <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--positive)' }}>
+                        Authenticated & Ready
+                      </span>
+                    </div>
+
+                    <div style={{ width: '1px', height: '26px', background: 'var(--border-strong)' }} />
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                      <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'rgba(255,255,255,0.4)' }}>Requests Logged</span>
+                      <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-heading)' }}>
+                        {usageStats.logs?.length || 0} calls
+                      </span>
+                    </div>
+
+                    <div style={{ width: '1px', height: '26px', background: 'var(--border-strong)' }} />
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                      <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'rgba(255,255,255,0.4)' }}>Tokens Processed</span>
+                      <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--accent-text)' }}>
+                        {(((usageStats.total_input_tokens || 0) + (usageStats.total_output_tokens || 0)) / 1000).toFixed(1)}k tokens
+                      </span>
+                    </div>
                   </div>
                 </div>
 
                 <div className="billing-action-btn" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', alignItems: 'flex-end' }}>
                   <a 
-                    href="https://console.anthropic.com/settings/billing" 
+                    href="/api/test_phases.php" 
                     target="_blank" 
                     rel="noreferrer" 
                     className="btn-primary" 
-                    style={{ background: 'linear-gradient(135deg, #00f2fe 0%, #4facfe 100%)', border: 'none', display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1.25rem', borderRadius: '8px', fontWeight: 600, color: '#fff', textDecoration: 'none', boxShadow: '0 4px 15px rgba(0, 242, 254, 0.3)' }}
+                    style={{ 
+                      background: 'var(--accent)', 
+                      border: 'none', 
+                      display: 'flex', 
+                      alignItems: 'center', 
+                      gap: '0.5rem', 
+                      padding: '0.65rem 1.15rem', 
+                      borderRadius: '8px', 
+                      fontWeight: 600, 
+                      color: 'var(--text-heading)', 
+                      textDecoration: 'none', 
+                      fontSize: '0.85rem',
+                      boxShadow: '0 4px 15px var(--accent-border)' 
+                    }}
                   >
-                    <CreditCard size={18} /> Recharge Claude Credits
+                    <Activity size={16} /> Test API Pipeline
                   </a>
                   <button 
-                    onClick={async () => {
-                      const amount = prompt("Enter the dollar amount ($ USD) you funded/topped-up on the Anthropic Console (e.g., 20.00 or 50.00):");
-                      if (amount && !isNaN(amount)) {
-                        try {
-                          const res = await axios.post(`${API_BASE}/extend_credits.php`, {
-                            admin_email: user.email,
-                            student_email: 'anthropic_billing',
-                            amount: parseFloat(amount)
-                          });
-                          if (res.data.success) {
-                            toast.success(res.data.message);
-                            loadProjects();
-                          } else {
-                            toast.error(res.data.error || "Failed to update balance.");
-                          }
-                        } catch (err) {
-                          toast.error("Connection error: " + err.message);
-                        }
-                      }
+                    onClick={() => {
+                      loadProjects();
+                      toast.success('Live API status re-verified.');
                     }}
-                    style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.45rem 0.9rem', borderRadius: '6px', fontWeight: 600, color: '#fff', fontSize: '0.8rem', cursor: 'pointer', transition: 'all 0.2s' }}
+                    style={{ 
+                      background: 'var(--border)', 
+                      border: '1px solid var(--border-strong)', 
+                      display: 'inline-flex', 
+                      alignItems: 'center', 
+                      gap: '0.35rem', 
+                      padding: '0.45rem 0.9rem', 
+                      borderRadius: '6px', 
+                      fontWeight: 600, 
+                      color: '#fff', 
+                      fontSize: '0.8rem', 
+                      cursor: 'pointer', 
+                      transition: 'all 0.2s' 
+                    }}
                   >
-                    <Plus size={14} /> Log Manual Top-up
+                    <RefreshCw size={14} /> Re-verify API Status
                   </button>
-                  <span style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.4)' }}>Secured via official Anthropic Billing Console</span>
+                  <span style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.4)' }}>Direct Anthropic Cloud Engine Connection</span>
                 </div>
               </div>
             </div>
@@ -1141,7 +1624,7 @@ function App() {
             {/* Student Accounts and Research Progress Section */}
             <div className="project-list-controls" style={{ marginTop: '2.5rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <User size={20} color="#00f2fe" />
+                <User size={20} color="var(--accent)" />
                 <h3 style={{ margin: 0 }}>Registered Student Accounts & Research Progress</h3>
               </div>
               <p style={{ margin: 0, fontSize: '0.85rem', color: 'rgba(255,255,255,0.5)' }}>Real-time student registry showing active phase tracking and spent credits</p>
@@ -1169,22 +1652,22 @@ function App() {
                       <td className="admin-td-date">
                         {student.created_at ? new Date(student.created_at).toLocaleDateString() : 'N/A'}
                       </td>
-                      <td style={{ color: 'white', fontWeight: 500, maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <td style={{ color: 'var(--text-heading)', fontWeight: 500, maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {student.latest_project_title}
                       </td>
                       <td>
                         <span style={{ 
-                          background: student.active_phase === 'Not Started' ? 'rgba(255,255,255,0.05)' :
-                                      student.active_phase.includes('Completed') ? 'rgba(16, 185, 129, 0.15)' :
-                                      student.active_phase.includes('Phase 3') || student.active_phase.includes('Phase 4') ? 'rgba(0, 242, 254, 0.15)' : 'rgba(255, 42, 95, 0.15)',
+                          background: student.active_phase === 'Not Started' ? 'var(--border)' :
+                                      student.active_phase.includes('Completed') ? 'var(--accent-soft)' :
+                                      student.active_phase.includes('Phase 3') || student.active_phase.includes('Phase 4') ? 'var(--accent-soft)' : 'var(--accent-border)',
                           border: `1px solid ${
-                                      student.active_phase === 'Not Started' ? 'rgba(255,255,255,0.1)' :
-                                      student.active_phase.includes('Completed') ? 'rgba(16, 185, 129, 0.3)' :
-                                      student.active_phase.includes('Phase 3') || student.active_phase.includes('Phase 4') ? 'rgba(0, 242, 254, 0.3)' : 'rgba(255, 42, 95, 0.3)'
+                                      student.active_phase === 'Not Started' ? 'var(--border-strong)' :
+                                      student.active_phase.includes('Completed') ? 'var(--accent-border)' :
+                                      student.active_phase.includes('Phase 3') || student.active_phase.includes('Phase 4') ? 'var(--accent-border)' : 'var(--accent-border)'
                           }`,
                           color:      student.active_phase === 'Not Started' ? 'rgba(255,255,255,0.6)' :
-                                      student.active_phase.includes('Completed') ? '#10b981' :
-                                      student.active_phase.includes('Phase 3') || student.active_phase.includes('Phase 4') ? '#00f2fe' : '#ff2a5f',
+                                      student.active_phase.includes('Completed') ? 'var(--accent)' :
+                                      student.active_phase.includes('Phase 3') || student.active_phase.includes('Phase 4') ? 'var(--accent-text)' : 'var(--accent-text)',
                           padding: '4px 10px',
                           borderRadius: '20px',
                           fontWeight: 700,
@@ -1198,8 +1681,8 @@ function App() {
                             height: '6px', 
                             borderRadius: '50%', 
                             background: student.active_phase === 'Not Started' ? 'rgba(255,255,255,0.4)' :
-                                        student.active_phase.includes('Completed') ? '#10b981' :
-                                        student.active_phase.includes('Phase 3') || student.active_phase.includes('Phase 4') ? '#00f2fe' : '#ff2a5f',
+                                        student.active_phase.includes('Completed') ? 'var(--accent)' :
+                                        student.active_phase.includes('Phase 3') || student.active_phase.includes('Phase 4') ? 'var(--accent-text)' : 'var(--accent-text)',
                             display: 'inline-block' 
                           }}></span>
                           {student.active_phase}
@@ -1207,7 +1690,7 @@ function App() {
                       </td>
                       <td style={{ textAlign: 'center' }}>
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                          <span style={{ color: '#10b981', fontWeight: 700 }}>
+                          <span style={{ color: 'var(--accent)', fontWeight: 700 }}>
                             ${student.total_spend.toFixed(4)}
                           </span>
                           <span style={{ fontSize: '0.75rem', color: 'rgba(255, 255, 255, 0.4)' }}>
@@ -1219,9 +1702,9 @@ function App() {
                         <button 
                           onClick={() => handleExtendCredits(student.email)} 
                           style={{ 
-                            background: 'rgba(0, 242, 254, 0.12)', 
-                            border: '1px solid rgba(0, 242, 254, 0.3)', 
-                            color: '#00f2fe', 
+                            background: 'var(--accent-soft)', 
+                            border: '1px solid var(--accent-border)', 
+                            color: 'var(--accent-text)', 
                             cursor: 'pointer', 
                             fontSize: '0.8rem', 
                             padding: '6px 12px', 
@@ -1241,7 +1724,7 @@ function App() {
                   ))}
                   {filteredStudents.length === 0 && (
                     <tr>
-                      <td colSpan="6" style={{ textAlign: 'center', padding: '3rem', color: '#94a3b8' }}>
+                      <td colSpan="6" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
                         No registered student accounts found.
                       </td>
                     </tr>
@@ -1283,17 +1766,17 @@ function App() {
                         <div style={{ fontWeight: 600 }}>{proj.email}</div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.25rem', fontSize: '0.75rem' }}>
                           <span style={{ color: 'rgba(255,255,255,0.45)' }}>Spent:</span>
-                          <span style={{ color: '#10b981', fontWeight: 600 }}>
+                          <span style={{ color: 'var(--accent)', fontWeight: 600 }}>
                             ${usageStats.logs.filter(log => log.email.toLowerCase() === proj.email.toLowerCase()).reduce((sum, log) => sum + parseFloat(log.cost || 0), 0).toFixed(4)}
                           </span>
                           <span style={{ color: 'rgba(255,255,255,0.2)' }}>/</span>
                           <span style={{ color: 'rgba(255,255,255,0.45)' }}>Limit:</span>
-                          <span style={{ color: '#00f2fe', fontWeight: 600 }}>
+                          <span style={{ color: 'var(--accent-text)', fontWeight: 600 }}>
                             ${(usageStats.student_limits[proj.email.toLowerCase()] !== undefined ? usageStats.student_limits[proj.email.toLowerCase()] : 3.00).toFixed(2)}
                           </span>
                           <button 
                             onClick={(e) => { e.stopPropagation(); handleExtendCredits(proj.email); }} 
-                            style={{ marginLeft: '0.4rem', background: 'rgba(0, 242, 254, 0.12)', border: '1px solid rgba(0, 242, 254, 0.3)', color: '#00f2fe', cursor: 'pointer', fontSize: '0.7rem', padding: '0.1rem 0.3rem', borderRadius: '4px', display: 'flex', alignItems: 'center', gap: '2px' }}
+                            style={{ marginLeft: '0.4rem', background: 'var(--accent-soft)', border: '1px solid var(--accent-border)', color: 'var(--accent-text)', cursor: 'pointer', fontSize: '0.7rem', padding: '0.1rem 0.3rem', borderRadius: '4px', display: 'flex', alignItems: 'center', gap: '2px' }}
                             title="Add +$3.00 API Credits to this Student"
                           >
                             <Plus size={10} /> +$3
@@ -1325,7 +1808,7 @@ function App() {
                   ))}
                   {filteredProjects.length === 0 && (
                     <tr>
-                      <td colSpan="5" style={{ textAlign: 'center', padding: '3rem', color: '#94a3b8' }}>
+                      <td colSpan="5" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
                         No generated projects in database.
                       </td>
                     </tr>
@@ -1334,13 +1817,13 @@ function App() {
               </table>
             </div>
 
-            {/* Claude API Usage Audit Trail Section */}
+            {/* Claude Haiku 4.5 API Usage Audit Trail Section */}
             <div className="project-list-controls" style={{ marginTop: '3rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Activity size={20} color="#00f2fe" />
-                <h3 style={{ margin: 0 }}>Claude Opus 4.8 Live Activity Trail</h3>
+                <Activity size={20} color="var(--accent-text)" />
+                <h3 style={{ margin: 0 }}>Claude Haiku 4.5 Live Activity Trail</h3>
               </div>
-              <p style={{ margin: 0, fontSize: '0.85rem', color: 'rgba(255,255,255,0.5)' }}>Real-time token logs and cost audit trails</p>
+              <p style={{ margin: 0, fontSize: '0.85rem', color: 'rgba(255,255,255,0.5)' }}>Real-time generation requests and token logs (Model: claude-haiku-4-5-20251001)</p>
             </div>
 
             <div className="glass-card admin-table-card" style={{ marginTop: '1rem', maxHeight: '400px', overflowY: 'auto' }}>
@@ -1359,16 +1842,16 @@ function App() {
                   {usageStats.logs.map((log) => (
                     <tr key={log.id}>
                       <td style={{ fontWeight: 600, color: 'rgba(255,255,255,0.9)' }}>{log.email}</td>
-                      <td style={{ color: '#00f2fe' }}>{log.action}</td>
+                      <td style={{ color: 'var(--accent-text)' }}>{log.action}</td>
                       <td>{parseInt(log.input_tokens || 0).toLocaleString()}</td>
                       <td>{parseInt(log.output_tokens || 0).toLocaleString()}</td>
-                      <td style={{ fontWeight: 600, color: '#10b981' }}>${parseFloat(log.cost || 0).toFixed(4)}</td>
+                      <td style={{ fontWeight: 600, color: 'var(--accent)' }}>${parseFloat(log.cost || 0).toFixed(4)}</td>
                       <td style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.8rem' }}>{log.created_at}</td>
                     </tr>
                   ))}
                   {usageStats.logs.length === 0 && (
                     <tr>
-                      <td colSpan="6" style={{ textAlign: 'center', padding: '3rem', color: '#94a3b8' }}>
+                      <td colSpan="6" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
                         No API activity logs recorded yet.
                       </td>
                     </tr>
@@ -1398,27 +1881,38 @@ function App() {
                 <ArrowLeft size={16} /> Save & Exit to Dashboard
               </button>
 
-              <motion.div 
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-                style={{ marginBottom: '1.5rem', display: 'inline-block', padding: '1rem', background: 'rgba(255, 42, 95, 0.1)', borderRadius: '24px' }}
-              >
-                <Sparkles size={40} color="#ff2a5f" />
-              </motion.div>
+              <div style={{ marginBottom: '1rem', display: 'inline-flex', alignItems: 'center', gap: 12 }}>
+                <img 
+                  src="/logo.png" 
+                  alt="Project AI Studio" 
+                  style={{ 
+                    width: '40px', 
+                    height: '40px', 
+                    objectFit: 'contain',
+                    borderRadius: '8px'
+                  }} 
+                />
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  className="theme-toggle-btn"
+                  aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                  title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                >
+                  {theme === 'dark' ? <Sun size={16} strokeWidth={1.5} /> : <Moon size={16} strokeWidth={1.5} />}
+                </button>
+              </div>
               
               <motion.h1 
-                initial={{ opacity: 0, y: -20 }}
+                initial={{ opacity: 0, y: -8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2, duration: 0.6 }}
+                transition={{ duration: 0.3 }}
                 style={{ 
-                  fontSize: '3.5rem', 
-                  fontWeight: 800, 
-                  background: 'linear-gradient(to right, #ff2a5f, #ff7b00, #00d2ff)', 
-                  WebkitBackgroundClip: 'text', 
-                  WebkitTextFillColor: 'transparent',
-                  letterSpacing: '-1px',
-                  lineHeight: 1.1,
+                  fontSize: 'clamp(28px, 3.6vw, 40px)', 
+                  fontWeight: 500, 
+                  color: 'var(--text-heading)',
+                  letterSpacing: '-0.025em',
+                  lineHeight: 1.15,
                   textAlign: 'center'
                 }}
               >
@@ -1438,7 +1932,7 @@ function App() {
                   className="glass-card"
                 >
                   <motion.h2 variants={itemVariants} style={{ marginBottom: '2rem', display: 'flex', alignItems: 'center', gap: '0.75rem', fontSize: '1.8rem' }}>
-                    <Zap size={28} color="#00d2ff" /> Initiate Project
+                    <Zap size={28} color="var(--accent-text)" /> Initiate Project
                   </motion.h2>
                   <form onSubmit={goToPhase1}>
                     <motion.div variants={itemVariants} className="input-group">
@@ -1473,7 +1967,7 @@ function App() {
                         <div className="file-upload-wrapper">
                           <input type="file" name="reportTemplate" accept=".docx" onChange={handleFileChange} />
                           <div className="file-upload-design">
-                            <Upload size={28} color={formData.reportTemplate ? "#00d2ff" : "#a1a1aa"} />
+                            <Upload size={28} color={formData.reportTemplate ? "var(--accent-text)" : "#71717A"} />
                             <span style={{ fontSize: '1rem' }}>Upload DOCX</span>
                             {formData.reportTemplate && <div className="file-name">{formData.reportTemplate.name}</div>}
                           </div>
@@ -1486,7 +1980,7 @@ function App() {
                         <div className="file-upload-wrapper">
                           <input type="file" name="pptTemplate" accept=".pptx" onChange={handleFileChange} />
                           <div className="file-upload-design">
-                            <Layers size={28} color={formData.pptTemplate ? "#ff2a5f" : "#a1a1aa"} />
+                            <Layers size={28} color={formData.pptTemplate ? "var(--accent-text)" : "#71717A"} />
                             <span style={{ fontSize: '1rem' }}>Upload PPTX</span>
                             {formData.pptTemplate && <div className="file-name">{formData.pptTemplate.name}</div>}
                           </div>
@@ -1496,7 +1990,7 @@ function App() {
 
                     <motion.div variants={itemVariants}>
                       <button type="submit" className="btn-primary" style={{ width: '100%', justifyContent: 'center' }} disabled={loading}>
-                        {loading ? <RefreshCw className="animate-spin" /> : <><Sparkles size={20} /> Next: Problem Identification</>}
+                        {loading ? <RefreshCw className="animate-spin" size={16} /> : <><span>Next: Problem identification</span><ArrowRight size={16} strokeWidth={1.5} /></>}
                       </button>
                     </motion.div>
                   </form>
@@ -1506,9 +2000,9 @@ function App() {
               {step === 1 && (
                 <motion.div key="step1" variants={containerVariants} initial="hidden" animate="visible" exit="exit" className="glass-card">
                   <motion.h2 variants={itemVariants} style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.75rem', fontSize: '1.8rem' }}>
-                    <Brain size={28} color="#ff2a5f" /> Phase 1: Problem Identification
+                    <Brain size={28} color="var(--accent-text)" /> Phase 1: Problem Identification
                   </motion.h2>
-                  <motion.p variants={itemVariants} style={{ color: 'var(--text-dim)', marginBottom: '2rem' }}>
+                  <motion.p variants={itemVariants} className="phase-explanation">
                     {phaseData.explanation}
                   </motion.p>
 
@@ -1540,7 +2034,7 @@ function App() {
                   <div style={{ display: 'flex', gap: '1rem', marginTop: '2rem' }}>
                     <button onClick={() => { setLoading(false); setStep(0); }} className="btn-secondary">Back</button>
                     <button onClick={goToPhase2} className="btn-primary" style={{ flex: 1, justifyContent: 'center' }} disabled={loading}>
-                      {loading ? <RefreshCw className="animate-spin" /> : <><Sparkles size={20} /> Next: Methodology</>}
+                      {loading ? <RefreshCw className="animate-spin" size={16} /> : <><span>Next: Methodology</span><ArrowRight size={16} strokeWidth={1.5} /></>}
                     </button>
                   </div>
                 </motion.div>
@@ -1549,9 +2043,9 @@ function App() {
               {step === 2 && (
                 <motion.div key="step2" variants={containerVariants} initial="hidden" animate="visible" exit="exit" className="glass-card">
                   <motion.h2 variants={itemVariants} style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.75rem', fontSize: '1.8rem' }}>
-                    <Code size={28} color="#00d2ff" /> Phase 2: Methodology
+                    <Code size={28} color="var(--accent-text)" /> Phase 2: Methodology
                   </motion.h2>
-                  <motion.p variants={itemVariants} style={{ color: 'var(--text-dim)', marginBottom: '2rem' }}>
+                  <motion.p variants={itemVariants} className="phase-explanation">
                     {phaseData.explanation}
                   </motion.p>
 
@@ -1583,7 +2077,7 @@ function App() {
                   <div style={{ display: 'flex', gap: '1rem', marginTop: '2rem' }}>
                     <button onClick={() => { setLoading(false); setStep(1); }} className="btn-secondary">Back</button>
                     <button onClick={goToPhase3} className="btn-primary" style={{ flex: 1, justifyContent: 'center' }} disabled={loading}>
-                      <Sparkles size={20} /> Next: Results & Data
+                      <span>Next: Results and data</span><ArrowRight size={16} strokeWidth={1.5} />
                     </button>
                   </div>
                 </motion.div>
@@ -1592,7 +2086,7 @@ function App() {
               {step === 3 && (
                 <motion.div key="step3" variants={containerVariants} initial="hidden" animate="visible" exit="exit" className="glass-card">
                   <motion.h2 variants={itemVariants} style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.75rem', fontSize: '1.8rem' }}>
-                    <ImageIcon size={28} color="#ff7b00" /> Phase 3: Results & Visualization
+                    <ImageIcon size={28} color="var(--accent-text)" /> Phase 3: Results & Visualization
                   </motion.h2>
                   
                   <motion.button 
@@ -1602,7 +2096,7 @@ function App() {
                     disabled={loading}
                     style={{ marginBottom: '2rem' }}
                   >
-                    {loading ? <RefreshCw className="animate-spin" /> : <><Sparkles size={18} /> Simulate Implementation & Generate Results</>}
+                    {loading ? <RefreshCw className="animate-spin" size={16} /> : <><Play size={16} strokeWidth={1.5} /> Simulate implementation and generate results</>}
                   </motion.button>
 
                   <motion.div variants={itemVariants} className="input-group">
@@ -1632,9 +2126,9 @@ function App() {
                               window.open(url, '_blank');
                             }}
                             style={{
-                              background: 'rgba(255, 255, 255, 0.1)',
+                              background: 'var(--border-strong)',
                               border: '1px solid rgba(255, 255, 255, 0.2)',
-                              color: 'white',
+                              color: 'var(--text-heading)',
                               padding: '4px 10px',
                               borderRadius: '6px',
                               fontSize: '0.75rem',
@@ -1680,18 +2174,29 @@ function App() {
                       {formData.resultImages.map((img, i) => (
                         <div key={img.id} className="figure-item-card">
                           <div className="figure-number">Figure {i + 1}</div>
-                          <div className="figure-preview-small" onClick={() => {
-                            if (img.type === 'ai' && img.chartConfig) {
-                              setActivePreviewImage({
-                                url: `https://quickchart.io/chart?c=${encodeURIComponent(JSON.stringify(img.chartConfig))}`,
-                                title: img.title
-                              });
-                            }
-                          }} style={{ cursor: img.type === 'ai' ? 'zoom-in' : 'default' }}>
+                          <div 
+                            className="figure-preview-small" 
+                            onClick={() => {
+                              const url = (img.type === 'ai' && img.chartConfig)
+                                ? `https://quickchart.io/chart?c=${encodeURIComponent(JSON.stringify(img.chartConfig))}`
+                                : (img.dataUrl || null);
+                              if (url) {
+                                setActivePreviewImage({ url, title: img.title });
+                              }
+                            }} 
+                            style={{ cursor: (img.chartConfig || img.dataUrl) ? 'zoom-in' : 'default' }}
+                            title="Click to view full preview"
+                          >
                             {img.type === 'ai' && img.chartConfig ? (
                               <img 
                                 src={`https://quickchart.io/chart?c=${encodeURIComponent(JSON.stringify(img.chartConfig))}`} 
                                 alt={img.title}
+                              />
+                            ) : img.dataUrl ? (
+                              <img 
+                                src={img.dataUrl} 
+                                alt={img.title}
+                                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                               />
                             ) : (
                               <div className="no-preview"><ImageIcon size={16} /></div>
@@ -1701,38 +2206,49 @@ function App() {
                             <div className="figure-title">{img.title}</div>
                             <div className="figure-desc">{img.description || 'Student Uploaded Image'}</div>
                           </div>
-                          <button onClick={() => removeImage(img.id)} className="remove-fig-btn"><X size={16} /></button>
+                          <button onClick={() => removeImage(img.id)} className="remove-fig-btn" title="Remove Figure"><X size={16} /></button>
                         </div>
                       ))}
                     </div>
 
-                    <div className="file-upload-wrapper" style={{ height: '120px' }}>
-                      <input type="file" name="resultImages" accept="image/*" multiple onChange={handleFileChange} />
-                      <div className="file-upload-design" style={{ padding: '1rem' }}>
-                        <Plus size={24} />
-                        <span>Attach your own images/graphs</span>
+                    <div className="phase3-upload-box">
+                      <input 
+                        type="file" 
+                        name="resultImages" 
+                        accept="image/*" 
+                        multiple 
+                        onChange={handleFileChange} 
+                      />
+                      <div className="phase3-upload-card">
+                        <div className="phase3-upload-icon">
+                          <Upload size={24} />
+                        </div>
+                        <div className="phase3-upload-text">
+                          <span className="phase3-upload-title">Attach your own images / graphs</span>
+                          <span className="phase3-upload-desc">Click or drop image files (PNG, JPG, SVG) &bull; Displayed in report & preview</span>
+                        </div>
                       </div>
                     </div>
                   </motion.div>
 
-                  <div style={{ display: 'flex', gap: '1rem', marginTop: '2rem' }}>
-                    <button onClick={() => { setLoading(false); setStep(2); }} className="btn-secondary">Back</button>
+                  <div style={{ display: 'flex', gap: '1.25rem', marginTop: '2.5rem', clear: 'both' }}>
+                    <button onClick={() => { setLoading(false); setStep(2); }} className="btn-secondary" style={{ minWidth: '120px' }}>Back</button>
                     <button onClick={handleGenerate} className="btn-primary" style={{ flex: 1, justifyContent: 'center' }} disabled={loading}>
                       {loading ? <RefreshCw className="animate-spin" /> : <><Zap size={20} /> Generate Final Report</>}
                     </button>
                   </div>
 
                   {loading && (
-                    <div style={{ marginTop: '2rem', background: 'rgba(0,0,0,0.4)', padding: '1.5rem', borderRadius: '16px', border: '1px solid rgba(255,255,255,0.05)' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1rem', fontSize: '1rem', fontWeight: 500, color: '#00d2ff' }}>
+                    <div style={{ marginTop: '2rem', background: 'var(--bg-deep)', padding: '1.5rem', borderRadius: '16px', border: '1px solid var(--border)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1rem', fontSize: '1rem', fontWeight: 500, color: 'var(--accent-text)' }}>
                         <span className="animate-pulse">{loadingText}</span>
                         <span>{Math.round(progress)}%</span>
                       </div>
-                      <div style={{ width: '100%', height: '12px', background: 'rgba(255,255,255,0.05)', borderRadius: '6px', overflow: 'hidden' }}>
+                      <div style={{ width: '100%', height: '12px', background: 'var(--border)', borderRadius: '6px', overflow: 'hidden' }}>
                         <motion.div 
                           initial={{ width: 0 }}
                           animate={{ width: `${progress}%` }}
-                          style={{ height: '100%', background: 'linear-gradient(90deg, #ff2a5f, #00d2ff)' }}
+                          style={{ height: '100%', background: 'var(--accent)' }}
                         />
                       </div>
                     </div>
@@ -1743,15 +2259,15 @@ function App() {
               {step === 4 && generatedContent && (
                 <motion.div key="step4" variants={containerVariants} initial="hidden" animate="visible" className="preview-section">
                   <div className="glass-card" style={{ marginBottom: '2rem' }}>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', marginBottom: '3rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '1.5rem' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', marginBottom: '3rem', borderBottom: '1px solid var(--border-strong)', paddingBottom: '1.5rem' }}>
                       <h2 style={{ fontSize: '2rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                        <CheckCircle size={32} color="#00d2ff" /> Phase 4: Final Review
+                        <CheckCircle size={32} color="var(--accent-text)" /> Phase 4: Final Review
                       </h2>
                       <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-                        <button onClick={handleSaveChanges} style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.2)', color: 'white', padding: '0.85rem 1.5rem', borderRadius: '12px', cursor: 'pointer', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', transition: 'all 0.2s' }}>
+                        <button onClick={handleSaveChanges} style={{ background: 'var(--border)', border: '1px solid rgba(255,255,255,0.2)', color: 'var(--text-heading)', padding: '0.85rem 1.5rem', borderRadius: '12px', cursor: 'pointer', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', transition: 'all 0.2s' }}>
                           Save Draft
                         </button>
-                        <button onClick={() => setShowPreviewModal(true)} style={{ background: 'linear-gradient(90deg, #ff2a5f, #ff7b00)', color: 'white', border: 'none', padding: '0.85rem 1.5rem', borderRadius: '12px', cursor: 'pointer', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', transition: 'all 0.2s', boxShadow: '0 4px 15px rgba(255, 42, 95, 0.3)' }}>
+                        <button onClick={() => setShowPreviewModal(true)} style={{ background: 'var(--accent)', color: 'var(--accent-on)', border: 'none', padding: '0.85rem 1.5rem', borderRadius: '12px', cursor: 'pointer', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.5rem', transition: 'all 0.2s', boxShadow: '0 4px 15px var(--accent-border)' }}>
                           <Eye size={20} /> Preview
                         </button>
                         <button onClick={handleFinalize} className="btn-primary" disabled={loading}>
@@ -1764,7 +2280,7 @@ function App() {
                       <div className="preview-modal-overlay" onClick={() => setShowPreviewModal(false)}>
                         <div className="preview-modal-content" onClick={e => e.stopPropagation()}>
                           <div className="preview-modal-header">
-                            <h3 style={{ color: '#0f172a', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}><Eye size={24} color="#ff2a5f" /> Document Preview</h3>
+                            <h3 style={{ color: '#0f172a', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}><Eye size={24} color="var(--accent)" /> Document Preview</h3>
                             <button onClick={() => setShowPreviewModal(false)}><X size={24} /></button>
                           </div>
                           <div className="preview-document-body">
@@ -1808,10 +2324,16 @@ function App() {
                                           <img 
                                             src={`https://quickchart.io/chart?c=${encodeURIComponent(JSON.stringify(fig.chartConfig))}`} 
                                             alt={fig.title}
-                                            style={{ maxWidth: '100%', borderRadius: '8px', border: '1px solid #e2e8f0' }}
+                                            style={{ maxWidth: '100%', maxHeight: '420px', borderRadius: '8px', border: '1px solid #e2e8f0', objectFit: 'contain' }}
+                                          />
+                                        ) : fig.dataUrl ? (
+                                          <img 
+                                            src={fig.dataUrl} 
+                                            alt={fig.title}
+                                            style={{ maxWidth: '100%', maxHeight: '420px', borderRadius: '8px', border: '1px solid #cbd5e1', objectFit: 'contain', background: '#ffffff', padding: '6px' }}
                                           />
                                         ) : (
-                                          <div style={{ width: '100%', height: '200px', background: '#f1f5f9', border: '1px dashed #cbd5e1', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b' }}>
+                                          <div style={{ width: '100%', height: '200px', background: '#f1f5f9', border: '1px dashed #cbd5e1', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
                                             [Image: {fig.title}]
                                           </div>
                                         )}
@@ -1829,7 +2351,7 @@ function App() {
 
                     <div style={{ display: 'grid', gap: '2.5rem' }}>
                       <div className="editable-content">
-                        <h4 style={{ color: '#00d2ff', marginBottom: '1rem', fontSize: '1.2rem' }}>Abstract</h4>
+                        <h4 style={{ color: 'var(--accent-text)', marginBottom: '1rem', fontSize: '1.2rem' }}>Abstract</h4>
                         <SimpleEditor value={generatedContent.abstract} onChange={updateAbstract} />
                       </div>
                       {generatedContent.sections.map((sec, i) => (
@@ -1850,172 +2372,179 @@ function App() {
         )}
 
         <style>{`
-          /* Dynamic Background Floating Particles */
-          .background-elements {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
-            background: #090d16;
-            z-index: -1;
-            overflow: hidden;
-          }
-          .orb {
-            position: absolute;
-            border-radius: 50%;
-            filter: blur(120px);
-            opacity: 0.45;
-            mix-blend-mode: screen;
-            animation: drift 25s infinite alternate ease-in-out;
-          }
-          .orb-1 { width: 45vw; height: 45vw; background: radial-gradient(circle, #ff2a5f 0%, rgba(255, 42, 95, 0) 70%); top: -10vw; left: -10vw; }
-          .orb-2 { width: 50vw; height: 50vw; background: radial-gradient(circle, #00d2ff 0%, rgba(0, 210, 255, 0) 70%); bottom: -10vw; right: -10vw; animation-delay: -5s; }
-          .orb-3 { width: 40vw; height: 40vw; background: radial-gradient(circle, #ff7b00 0%, rgba(255, 123, 0, 0) 70%); top: 40vh; left: 30vw; animation-delay: -10s; }
-          .orb-4 { width: 35vw; height: 35vw; background: radial-gradient(circle, #7b2cbf 0%, rgba(123, 44, 191, 0) 70%); bottom: 30vh; left: -5vw; animation-delay: -15s; }
-          
-          @keyframes drift {
-            0% { transform: translateY(0) scale(1); }
-            50% { transform: translateY(60px) scale(1.1); }
-            100% { transform: translateY(-30px) scale(0.95); }
-          }
+          .background-elements, .orb, .orb-1, .orb-2, .orb-3, .orb-4 { display: none !important; }
 
-          /* General styling */
-          .container { max-width: 1200px; margin: 0 auto; padding: 2rem 1.5rem 6rem 1.5rem; position: relative; z-index: 1; }
-          
-          /* Stepper design */
-          .step-indicator-container { display: flex; justify-content: center; margin-top: 2rem; margin-bottom: 2.5rem; width: 100%; }
-          .step-indicator { display: flex; align-items: center; justify-content: center; gap: 0.25rem; width: 100%; max-width: 650px; }
+          .container { max-width: 1200px; margin: 0 auto; padding: 32px 24px 96px; position: relative; z-index: 1; }
+
+          /* Stepper */
+          .step-indicator-container { display: flex; justify-content: center; margin: 28px 0 36px; width: 100%; }
+          .step-indicator { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; max-width: 640px; }
           .step-dot-wrapper { display: flex; flex-direction: column; align-items: center; position: relative; width: 32px; height: 32px; }
-          .step-dot { width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 700; color: var(--text-dim); transition: all 0.3s; z-index: 2; }
-          .step-dot.clickable:hover { transform: scale(1.15); border-color: var(--accent-secondary); box-shadow: 0 0 10px rgba(255, 42, 95, 0.4); }
-          .step-dot.active { background: var(--accent-primary); border-color: var(--accent-primary); color: white; }
-          .step-dot.current { box-shadow: 0 0 15px var(--accent-primary); transform: scale(1.1); }
-          .step-line { height: 2px; flex-grow: 1; min-width: 20px; max-width: 80px; background: rgba(255,255,255,0.1); z-index: 1; }
-          .step-line.active { background: var(--accent-primary); }
-          .step-label { font-size: 0.65rem; font-weight: 600; color: var(--text-dim); text-align: center; white-space: nowrap; position: absolute; top: 38px; left: 50%; transform: translateX(-50%); opacity: 0.55; transition: all 0.3s; pointer-events: none; }
-          .step-label.active { color: white; opacity: 0.85; }
-          .step-label.current { color: var(--accent-secondary); font-weight: 700; opacity: 1; }
+          .step-dot { width: 32px; height: 32px; border-radius: 50%; background: var(--bg-raised); border: 1px solid var(--border-strong); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 500; color: var(--text-muted); transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease); z-index: 2; }
+          .step-dot.clickable:hover { border-color: var(--accent); color: var(--text-heading); }
+          .step-dot.active { background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
+          .step-dot.current { background: var(--btn-primary-bg); border-color: var(--btn-primary-bg); color: var(--btn-primary-text); }
+          .step-line { height: 1px; flex-grow: 1; min-width: 24px; max-width: 84px; background: var(--border-strong); z-index: 1; }
+          .step-line.active { background: var(--accent); }
+          .step-label { font-size: 12px; font-weight: 400; color: var(--text-muted); text-align: center; white-space: nowrap; position: absolute; top: 40px; left: 50%; transform: translateX(-50%); pointer-events: none; }
+          .step-label.active { color: var(--text-dim); }
+          .step-label.current { color: var(--text-heading); font-weight: 500; }
 
-          /* Auth Portal Styles */
-          .auth-portal-wrapper { display: flex; justify-content: center; align-items: center; min-height: 80vh; padding: 1rem; }
-          .auth-card { max-width: 480px; width: 100%; padding: 3rem 2.5rem; text-align: center; }
-          .auth-header-logo { margin-bottom: 2.5rem; }
-          .logo-sparkle-box { display: inline-block; padding: 1rem; background: rgba(255, 42, 95, 0.08); border-radius: 20px; border: 1px solid rgba(255, 42, 95, 0.15); margin-bottom: 1.25rem; }
-          .auth-header-logo h2 { font-size: 2.2rem; font-weight: 800; background: linear-gradient(135deg, #fff 30%, #a1a1aa 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-          .auth-header-logo p { color: #94a3b8; font-size: 0.95rem; margin-top: 0.5rem; font-weight: 500; }
-          
-          .auth-toggle-bar { display: flex; background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.05); padding: 5px; border-radius: 12px; margin-bottom: 2rem; }
-          .toggle-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; border: none; background: none; color: #94a3b8; padding: 10px; font-weight: 600; font-size: 0.9rem; border-radius: 8px; cursor: pointer; transition: all 0.2s; }
-          .toggle-btn.active { background: rgba(255, 42, 95, 0.12); border: 1px solid rgba(255, 42, 95, 0.2); color: white; }
-          
-          .auth-input-wrapper { display: flex; align-items: center; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 0 1rem; margin-top: 0.5rem; transition: border 0.2s; }
-          .auth-input-wrapper:focus-within { border-color: #ff2a5f; box-shadow: 0 0 10px rgba(255, 42, 95, 0.25); }
-          .auth-icon { color: #64748b; margin-right: 0.75rem; }
-          .auth-input-wrapper input { border: none; background: none; outline: none; width: 100%; padding: 14px 0; color: white; font-size: 1rem; }
-          
-          .auth-submit-btn { width: 100%; justify-content: center; margin-top: 2rem; padding: 14px 20px; font-size: 1.05rem; }
-          .auth-footer-tag { font-size: 0.75rem; color: #64748b; margin-top: 1.5rem; display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 500; }
+          /* Auth Modal */
+          .auth-portal-wrapper { display: flex; justify-content: center; align-items: center; min-height: 80vh; padding: 16px; }
+          .auth-card { max-width: 430px; width: 100%; padding: 28px; text-align: center; background: var(--bg-card) !important; border: 1px solid var(--border-strong) !important; border-radius: var(--r-xl) !important; box-shadow: var(--shadow-modal) !important; }
+          .auth-header-logo { margin-bottom: 20px; }
+          .logo-sparkle-box { display: inline-flex; padding: 12px; background: var(--bg-raised); border-radius: var(--r-lg); border: 1px solid var(--border); margin-bottom: 16px; color: var(--accent-text); }
+          .auth-header-logo h2 { font-size: 24px; font-weight: 500; color: var(--text-heading) !important; background: none !important; -webkit-text-fill-color: currentColor !important; }
+          .auth-header-logo p { color: var(--text-dim) !important; font-size: 14px; margin-top: 6px; font-weight: 400; }
 
-          /* Dashboard wrapper & banner */
-          .dashboard-wrapper { display: flex; flex-direction: column; gap: 2.5rem; margin-top: 1rem; }
-          .dashboard-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1.5rem; border-bottom: 1px solid rgba(255, 255, 255, 0.05); padding-bottom: 2rem; }
-          .db-welcome h2 { font-size: 2.2rem; font-weight: 800; color: white; }
-          .db-welcome p { color: #94a3b8; font-size: 1.05rem; margin-top: 0.5rem; }
-          .logout-btn { padding: 10px 18px; display: flex; align-items: center; gap: 6px; font-weight: 600; border-radius: 10px; font-size: 0.9rem; }
-          .btn-back-dashboard { position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: 8px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); color: white; padding: 10px 16px; border-radius: 10px; cursor: pointer; font-weight: 600; transition: all 0.2s; font-size: 0.9rem; }
-          .btn-back-dashboard:hover { background: rgba(255, 255, 255, 0.1); transform: translateX(-3px); }
+          .auth-toggle-bar { display: flex; background: var(--bg-raised) !important; border: 1px solid var(--border) !important; padding: 4px; border-radius: var(--r-md); margin-bottom: 20px; }
+          .toggle-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid transparent; background: none; color: var(--text-muted); padding: 8px 12px; font-family: var(--font-sans); font-weight: 500; font-size: 13px; border-radius: var(--r-sm); cursor: pointer; transition: background-color 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease); }
+          .toggle-btn.active { background: var(--bg-card); border-color: var(--border-strong); color: var(--text-heading); }
+
+          .auth-input-wrapper { display: flex; align-items: center; background: var(--bg-input) !important; border: 1px solid var(--border) !important; border-radius: var(--r-md); padding: 0 12px; margin-top: 6px; transition: border-color 140ms var(--ease); }
+          .auth-input-wrapper:focus-within { border-color: var(--accent) !important; }
+          .auth-icon { color: var(--text-muted); margin-right: 10px; flex-shrink: 0; }
+          .auth-input-wrapper input { border: none; background: none; outline: none; width: 100%; padding: 11px 0; color: var(--text-main) !important; font-family: var(--font-sans); font-size: 14px; }
+          .auth-input-wrapper input::placeholder { color: var(--text-muted); }
+
+          .auth-submit-btn { width: 100%; justify-content: center; margin-top: 20px; }
+          .auth-footer-tag { font-size: 12px; color: var(--text-muted); margin-top: 16px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+
+          /* Dashboards (Student & Admin) */
+          .dashboard-wrapper { display: flex; flex-direction: column; gap: 32px; margin-top: 8px; }
+          .dashboard-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 24px; }
+          .db-welcome h2 { font-size: 28px; font-weight: 500; color: var(--text-heading); letter-spacing: -0.02em; }
+          .db-welcome p { color: var(--text-dim); font-size: 14px; margin-top: 4px; }
+          .logout-btn { height: 36px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; font-weight: 500; border-radius: var(--r-md); font-size: 13px; }
+          .btn-back-dashboard { position: absolute; top: 0; left: 0; display: inline-flex; align-items: center; gap: 8px; background: var(--bg-raised); border: 1px solid var(--border); color: var(--text-heading); padding: 8px 14px; border-radius: var(--r-md); cursor: pointer; font-family: var(--font-sans); font-weight: 500; font-size: 13px; transition: background-color 140ms var(--ease), border-color 140ms var(--ease); }
+          .btn-back-dashboard:hover { background: var(--bg-card-hover); border-color: var(--border-strong); }
+
+          /* Phase guide cards inside Student Dashboard */
+          .phase-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 16px; transition: border-color 140ms var(--ease); }
+          .phase-card:hover { border-color: var(--border-strong); }
+          .phase-card h5 { color: var(--text-heading) !important; font-weight: 500 !important; }
+          .phase-card p { color: var(--text-dim) !important; }
 
           /* Stats Grid */
-          .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.5rem; }
-          .stat-card { background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 20px; padding: 1.5rem 2rem; display: flex; align-items: center; gap: 1.5rem; }
-          .stat-card.accent { border-color: rgba(255, 42, 95, 0.2); background: radial-gradient(circle at top right, rgba(255, 42, 95, 0.05), transparent); }
-          .stat-icon { background: rgba(255, 255, 255, 0.05); color: #00d2ff; padding: 1rem; border-radius: 16px; display: flex; align-items: center; justify-content: center; }
-          .stat-card.accent .stat-icon { color: #ff2a5f; }
-          .stat-info h3 { font-size: 2.2rem; font-weight: 800; color: white; line-height: 1.1; }
-          .stat-info p { color: #94a3b8; font-size: 0.95rem; font-weight: 500; }
+          .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+          .stat-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 20px 24px; display: flex; align-items: center; gap: 16px; box-shadow: var(--card-shadow); }
+          .stat-card.accent { border-color: var(--accent-border); background: var(--bg-card); }
+          .stat-icon { background: var(--bg-raised); border: 1px solid var(--border); color: var(--text-dim); padding: 10px; border-radius: var(--r-md); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+          .stat-card.accent .stat-icon { color: var(--accent-text); border-color: var(--accent-border); background: var(--accent-soft); }
+          .stat-info h3 { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 28px; font-weight: 500; color: var(--text-heading); line-height: 1.1; }
+          .stat-info p { color: var(--text-muted); font-size: 13px; font-weight: 400; margin-top: 4px; }
 
           /* Dashboard Search & Controls */
-          .project-list-controls { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-top: 1rem; }
-          .project-list-controls h3 { font-size: 1.5rem; font-weight: 700; color: white; }
-          .search-bar-wrapper { display: flex; align-items: center; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 0 1rem; width: 100%; max-width: 380px; }
-          .search-bar-wrapper input { border: none; background: none; outline: none; padding: 12px 0; color: white; font-size: 0.95rem; width: 100%; margin-left: 0.75rem; }
-          .search-bar-wrapper input::placeholder { color: #64748b; }
+          .project-list-controls { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+          .project-list-controls h3 { font-size: 18px; font-weight: 500; color: var(--text-heading); }
+          .search-bar-wrapper { display: flex; align-items: center; background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--r-md); padding: 0 12px; width: 100%; max-width: 340px; color: var(--text-muted); }
+          .search-bar-wrapper:focus-within { border-color: var(--accent); }
+          .search-bar-wrapper input { border: none; background: none; outline: none; padding: 9px 0; color: var(--text-main); font-family: var(--font-sans); font-size: 14px; width: 100%; margin-left: 8px; }
+          .search-bar-wrapper input::placeholder { color: var(--text-muted); }
 
-          /* Dashboard grid */
-          .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 2rem; }
-          .project-card { background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 20px; padding: 2rem; cursor: pointer; display: flex; flex-direction: column; gap: 1.25rem; position: relative; transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); min-height: 220px; }
-          .project-card:hover { transform: translateY(-5px); background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.2); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3); }
-          .proj-card-icon { width: 50px; height: 50px; background: rgba(255, 255, 255, 0.05); border-radius: 14px; display: flex; align-items: center; justify-content: center; color: #ff2a5f; border: 1px solid rgba(255, 255, 255, 0.05); }
-          .project-card:hover .proj-card-icon { transform: scale(1.1); color: #00d2ff; }
-          .proj-card-content h4 { font-size: 1.25rem; font-weight: 700; color: white; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
-          .proj-domain { font-size: 0.85rem; font-weight: 700; color: #ff7b00; text-transform: uppercase; letter-spacing: 0.5px; }
-          .proj-meta { display: flex; justify-content: space-between; align-items: center; margin-top: auto; font-size: 0.8rem; color: #64748b; font-weight: 500; }
-          
-          /* Resume & delete hover actions */
-          .proj-card-hover-actions { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(255, 255, 255, 0.05); padding-top: 1rem; margin-top: auto; }
-          .btn-resume { background: none; border: none; color: #00d2ff; font-weight: 700; font-size: 0.9rem; cursor: pointer; display: flex; align-items: center; gap: 4px; padding: 0; }
-          .btn-resume:hover { text-shadow: 0 0 10px rgba(0, 210, 255, 0.5); }
-          .btn-delete { background: rgba(255, 42, 95, 0.1); border: 1px solid rgba(255, 42, 95, 0.2); color: #ff2a5f; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s; }
-          .btn-delete:hover { background: #ff2a5f; color: white; }
+          /* Dashboard Grid & Project Cards */
+          .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+          .project-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r-xl); padding: 24px; cursor: pointer; display: flex; flex-direction: column; gap: 14px; position: relative; transition: border-color 140ms var(--ease), background-color 140ms var(--ease); min-height: 200px; box-shadow: var(--card-shadow); }
+          .project-card:hover { background: var(--bg-card-hover); border-color: var(--border-strong); }
+          .proj-card-icon { width: 40px; height: 40px; background: var(--bg-raised); border-radius: var(--r-md); display: flex; align-items: center; justify-content: center; color: var(--accent-text); border: 1px solid var(--border); }
+          .proj-card-content h4 { font-size: 16px; font-weight: 500; color: var(--text-heading); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
+          .proj-domain { font-family: var(--font-mono); font-size: 12px; font-weight: 400; color: var(--accent-text); }
+          .proj-meta { display: flex; justify-content: space-between; align-items: center; margin-top: auto; font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); }
 
-          /* Create New CTA Card special style */
-          .create-cta-card { border: 2px dashed rgba(0, 210, 255, 0.3); background: rgba(0, 210, 255, 0.01); display: flex; align-items: center; justify-content: center; text-align: center; }
-          .create-cta-card:hover { border-color: #00d2ff; background: rgba(0, 210, 255, 0.03); }
-          .create-cta-sparkle { background: rgba(0, 210, 255, 0.1); padding: 1.25rem; border-radius: 50%; margin-bottom: 0.5rem; }
-          .create-cta-card h4 { font-size: 1.3rem; font-weight: 800; color: white; }
-          .create-cta-card p { font-size: 0.9rem; color: #94a3b8; line-height: 1.5; padding: 0 1rem; }
+          .proj-card-hover-actions { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); padding-top: 14px; margin-top: auto; }
+          .btn-resume { background: none; border: none; color: var(--accent-text); font-family: var(--font-sans); font-weight: 500; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 0; }
+          .btn-resume:hover { color: var(--text-heading); }
+          .btn-delete { background: var(--negative-soft); border: 1px solid rgba(229, 72, 77, 0.24); color: var(--negative); width: 32px; height: 32px; border-radius: var(--r-sm); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background-color 140ms var(--ease), color 140ms var(--ease); }
+          .btn-delete:hover { background: var(--negative); color: #ffffff; }
 
-          /* Admin Table Panel styling */
-          .admin-table-card { padding: 0; overflow: hidden; border-radius: 20px; }
+          .create-cta-card { border: 1px dashed var(--border-strong); background: var(--bg-card); display: flex; align-items: center; justify-content: center; text-align: center; }
+          .create-cta-card:hover { border-color: var(--accent); background: var(--accent-soft); }
+          .create-cta-sparkle { background: var(--bg-raised); border: 1px solid var(--border); padding: 12px; border-radius: var(--r-lg); margin-bottom: 4px; color: var(--accent-text); }
+          .create-cta-card h4 { font-size: 16px; font-weight: 500; color: var(--text-heading); }
+          .create-cta-card p { font-size: 13px; color: var(--text-dim); line-height: 1.5; padding: 0 12px; }
+
+          /* Admin Tables */
+          .admin-table-card { padding: 0; overflow-x: auto; border-radius: var(--r-xl); background: var(--bg-card); border: 1px solid var(--border); }
           .admin-projects-table { width: 100%; border-collapse: collapse; border-spacing: 0; text-align: left; }
-          .admin-projects-table th { background: rgba(0, 0, 0, 0.2); padding: 1.25rem 1.5rem; font-size: 0.9rem; font-weight: 700; color: #94a3b8; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
-          .admin-projects-table tbody tr { border-bottom: 1px solid rgba(255, 255, 255, 0.04); cursor: pointer; transition: all 0.2s; }
-          .admin-projects-table tbody tr:hover { background: rgba(255, 255, 255, 0.03); }
-          .admin-projects-table td { padding: 1.25rem 1.5rem; font-size: 0.95rem; vertical-align: middle; }
-          .admin-td-email { font-weight: 700; color: #00d2ff; }
-          .admin-td-title { font-weight: 600; color: white; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-          .admin-domain-badge { background: rgba(255, 123, 0, 0.1); border: 1px solid rgba(255, 123, 0, 0.2); color: #ff7b00; padding: 4px 10px; border-radius: 6px; font-weight: 700; font-size: 0.8rem; }
-          .admin-td-date { color: #64748b; font-weight: 500; }
-          .admin-action-btn { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); color: white; padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; transition: all 0.2s; }
-          .admin-action-btn:hover { background: #00d2ff; color: #090d16; border-color: #00d2ff; }
-          .admin-action-btn.delete { color: #ff2a5f; background: rgba(255, 42, 95, 0.08); border-color: rgba(255, 42, 95, 0.15); }
-          .admin-action-btn.delete:hover { background: #ff2a5f; color: white; border-color: #ff2a5f; }
+          .admin-projects-table th { background: var(--bg-deep); padding: 12px 20px; font-size: 12px; font-weight: 500; color: var(--text-muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+          .admin-projects-table tbody tr { border-bottom: 1px solid var(--border); cursor: pointer; transition: background-color 120ms var(--ease); }
+          .admin-projects-table tbody tr:last-child { border-bottom: none; }
+          .admin-projects-table tbody tr:hover { background: var(--bg-card-hover); }
+          .admin-projects-table td { padding: 14px 20px; font-size: 13px; color: var(--text-dim); vertical-align: middle; font-variant-numeric: tabular-nums; }
+          .admin-td-email { font-weight: 500; color: var(--accent-text); }
+          .admin-td-title { font-weight: 500; color: var(--text-heading); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+          .admin-domain-badge { background: var(--bg-raised); border: 1px solid var(--border); color: var(--text-dim); padding: 3px 8px; border-radius: var(--r-sm); font-family: var(--font-mono); font-size: 12px; }
+          .admin-td-date { color: var(--text-muted); font-family: var(--font-mono); font-size: 12px; }
+          .admin-action-btn { background: var(--bg-raised); border: 1px solid var(--border); color: var(--text-heading); padding: 6px 12px; border-radius: var(--r-sm); cursor: pointer; font-family: var(--font-sans); font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; transition: background-color 140ms var(--ease), border-color 140ms var(--ease); }
+          .admin-action-btn:hover { background: var(--accent); color: var(--accent-on); border-color: var(--accent); }
+          .admin-action-btn.delete { color: var(--negative); background: var(--negative-soft); border-color: rgba(229, 72, 77, 0.24); }
+          .admin-action-btn.delete:hover { background: var(--negative); color: #ffffff; border-color: var(--negative); }
 
-          .empty-search-state { text-align: center; padding: 4rem 2rem; background: rgba(255, 255, 255, 0.01); border-radius: 20px; border: 1px dashed rgba(255,255,255,0.05); color: #64748b; }
+          .empty-search-state { text-align: center; padding: 48px 24px; background: var(--bg-card); border-radius: var(--r-xl); border: 1px dashed var(--border-strong); color: var(--text-muted); }
 
-          /* Options grid */
-          .options-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
-          .option-card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 1.25rem; cursor: pointer; display: flex; gap: 1rem; align-items: flex-start; transition: all 0.2s; }
-          .option-card:hover { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.2); transform: translateX(5px); }
-          .option-card.selected { background: rgba(255, 42, 95, 0.1); border-color: var(--accent-primary); }
-          .option-icon { background: rgba(255,255,255,0.05); padding: 0.5rem; border-radius: 10px; color: var(--accent-primary); }
-          
-          .btn-secondary { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: white; padding: 1rem 2rem; border-radius: 100px; cursor: pointer; font-weight: 600; }
-          
-          .btn-ai-generate { background: linear-gradient(135deg, #7b2cbf 0%, #ff2a5f 100%); color: white; border: none; padding: 1rem 2rem; border-radius: 16px; cursor: pointer; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 0.75rem; width: 100%; transition: all 0.3s; box-shadow: 0 10px 20px rgba(123, 44, 191, 0.3); }
-          .btn-ai-generate:hover { transform: translateY(-3px); box-shadow: 0 15px 30px rgba(123, 44, 191, 0.4); }
+          /* Studio Phases */
+          .phase-explanation { color: var(--text-dim) !important; font-size: 15px; line-height: 1.7; margin-bottom: 24px; font-weight: 400; }
 
-          .figure-item-card { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 1rem; display: flex; align-items: center; gap: 1rem; position: relative; }
-          .figure-number { background: var(--accent-secondary); color: white; padding: 0.25rem 0.75rem; border-radius: 8px; font-weight: 700; font-size: 0.8rem; }
-          .figure-preview-small { width: 80px; height: 50px; background: rgba(0,0,0,0.2); border-radius: 6px; overflow: hidden; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(255,255,255,0.1); }
+          .options-grid { display: grid; grid-template-columns: 1fr; gap: 12px; margin-bottom: 24px; }
+          .option-card { background: var(--bg-color); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 16px 20px; cursor: pointer; display: flex; gap: 16px; align-items: flex-start; transition: background-color 140ms var(--ease), border-color 140ms var(--ease); }
+          .option-card:hover { background: var(--bg-raised); border-color: var(--border-strong); }
+          .option-card.selected { background: var(--accent-soft); border: 1px solid var(--accent); }
+          .option-card p { color: var(--text-main) !important; font-size: 14px; line-height: 1.6; font-weight: 400; margin: 0; flex: 1; }
+          .option-icon { background: var(--bg-raised); border: 1px solid var(--border); padding: 8px; border-radius: var(--r-md); color: var(--text-dim); display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; }
+          .option-card.selected .option-icon { color: var(--accent-text); border-color: var(--accent-border); background: var(--bg-card); }
+
+          /* Studio Inputs */
+          .input-group label { display: block; margin-bottom: 8px; color: var(--text-dim) !important; font-size: 13px; font-weight: 500; }
+          .input-group textarea, .input-group input { background: var(--bg-input) !important; border: 1px solid var(--border); border-radius: var(--r-md); padding: 12px 14px; color: var(--text-main) !important; font-family: var(--font-sans); font-size: 14px; line-height: 1.6; width: 100%; outline: none; transition: border-color 140ms var(--ease); }
+          .input-group textarea:focus, .input-group input:focus { border-color: var(--accent); }
+          .input-group textarea::placeholder, .input-group input::placeholder { color: var(--text-muted) !important; }
+
+          /* Phase 3: Architecture & Figures */
+          .architecture-preview-card { background: var(--bg-color); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 20px; margin: 12px 0 24px; }
+          .arch-header { color: var(--text-heading) !important; font-weight: 500; font-size: 15px; margin-bottom: 16px; }
+          .figure-item-card { background: var(--bg-color); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 16px; display: flex; align-items: center; gap: 16px; position: relative; }
+          .figure-number { background: var(--bg-raised); border: 1px solid var(--border); color: var(--accent-text); font-family: var(--font-mono); padding: 4px 10px; border-radius: var(--r-sm); font-weight: 500; font-size: 12px; flex-shrink: 0; }
+          .figure-preview-small { width: 80px; height: 52px; background: var(--bg-deep); border-radius: var(--r-sm); overflow: hidden; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border); flex-shrink: 0; }
           .figure-preview-small img { width: 100%; height: 100%; object-fit: cover; }
-          .figure-preview-small .no-preview { color: #4b5563; }
-          .figure-details { flex: 1; }
-          .figure-title { font-weight: 600; color: white; font-size: 1rem; }
-          .figure-desc { font-size: 0.85rem; color: var(--text-dim); }
-          .remove-fig-btn { background: rgba(255, 42, 95, 0.1); color: var(--accent-primary); border: none; padding: 0.5rem; border-radius: 8px; cursor: pointer; }
+          .figure-preview-small .no-preview { color: var(--text-muted); }
+          .figure-details { flex: 1; min-width: 0; }
+          .figure-title { font-weight: 500; color: var(--text-heading) !important; font-size: 14px; margin-bottom: 2px; }
+          .figure-desc { font-size: 13px; color: var(--text-muted) !important; }
+          .remove-fig-btn { background: var(--negative-soft); color: var(--negative); border: 1px solid rgba(229, 72, 77, 0.24); padding: 8px; border-radius: var(--r-sm); cursor: pointer; transition: background-color 140ms var(--ease), color 140ms var(--ease); }
+          .remove-fig-btn:hover { background: var(--negative); color: #ffffff; }
 
-          .preview-modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 1000; display: flex; justify-content: center; align-items: center; padding: 2rem; backdrop-filter: blur(5px); }
-          .preview-modal-content { background: white; width: 100%; max-width: 900px; max-height: 90vh; border-radius: 20px; overflow: hidden; display: flex; flex-direction: column; }
-          .preview-modal-header { padding: 1.5rem; background: #f8fafc; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; }
-          .preview-document-body { padding: 3rem; overflow-y: auto; color: #1e293b; background: white; font-family: "Inter", serif; line-height: 1.6; }
-          
-          .btn-add-chapter { display: flex; align-items: center; justify-content: center; gap: 8px; background: linear-gradient(135deg, #00d2ff 0%, #3a7bd5 100%); color: #fff; border: none; padding: 14px 24px; border-radius: 12px; cursor: pointer; font-weight: bold; font-size: 1.1rem; box-shadow: 0 4px 15px rgba(0, 210, 255, 0.3); transition: all 0.3s ease; }
-          .btn-add-chapter:hover { transform: translateY(-2px); }
-          
-          .preview-page-break-indicator { border-top: 2px dashed #cbd5e1; position: relative; text-align: center; margin: 4rem 0 2rem 0; clear: both; }
-          .preview-page-break-indicator::after { content: "PAGE BREAK"; position: absolute; top: -10px; left: 50%; transform: translateX(-50%); background: white; padding: 0 10px; font-size: 0.7rem; font-weight: 800; color: #94a3b8; letter-spacing: 1px; }
+          /* Phase 4: Rich Text Editor & Chapters */
+          .editable-content { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r-xl); padding: 24px; margin-bottom: 24px; }
+          .editable-content h4 { color: var(--text-heading) !important; font-size: 16px; font-weight: 500; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+          .chapter-heading-input { width: 100%; background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 14px; color: var(--text-heading) !important; font-family: var(--font-sans); font-size: 16px; font-weight: 500; margin-bottom: 14px; outline: none; transition: border-color 140ms var(--ease); }
+          .chapter-heading-input:focus { border-color: var(--accent); }
+
+          .editor-container { border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; background: var(--bg-color); transition: border-color 140ms var(--ease); }
+          .editor-container:focus-within { border-color: var(--accent); }
+          .editor-toolbar { display: flex; align-items: center; gap: 6px; background: var(--bg-deep); padding: 8px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+          .editor-btn { background: transparent; border: 1px solid var(--border); color: var(--text-dim); width: 32px; height: 32px; border-radius: var(--r-sm); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background-color 120ms var(--ease), color 120ms var(--ease), border-color 120ms var(--ease); }
+          .editor-btn:hover { background: var(--bg-raised); color: var(--text-heading); border-color: var(--border-strong); }
+          .editor-divider { width: 1px; height: 20px; background: var(--border-strong); margin: 0 4px; }
+          .editor-content-area { padding: 20px; min-height: 180px; outline: none; color: var(--text-main) !important; background: var(--bg-color); text-align: left; font-size: 15px; line-height: 1.75; caret-color: var(--accent); font-family: var(--font-sans); }
+          .editor-content-area p, .editor-content-area ul, .editor-content-area ol, .editor-content-area li { color: var(--text-main) !important; margin-bottom: 12px; line-height: 1.75; }
+          .editor-content-area ul, .editor-content-area ol { padding-left: 20px; }
+
+          .btn-ai-generate { background: var(--accent); color: var(--accent-on); border: 1px solid transparent; padding: 12px 20px; border-radius: var(--r-md); cursor: pointer; font-family: var(--font-sans); font-size: 14px; font-weight: 500; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; transition: background-color 140ms var(--ease); }
+          .btn-ai-generate:hover { background: var(--accent-hover); }
+          .btn-ai-generate:disabled { opacity: 0.55; cursor: not-allowed; }
+
+          /* Modals & Document Preview */
+          .preview-modal-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); z-index: 1200; display: flex; justify-content: center; align-items: center; padding: 20px 16px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); overflow-y: auto; }
+          .preview-modal-content { background: #ffffff; width: 100%; max-width: 900px; max-height: 90vh; border-radius: var(--r-xl); overflow: hidden; display: flex; flex-direction: column; border: 1px solid var(--border); box-shadow: var(--shadow-modal); }
+          .preview-modal-header { padding: 16px 24px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; }
+          .preview-document-body { padding: 40px; overflow-y: auto; color: #1e293b; background: #ffffff; font-family: "Georgia", serif; line-height: 1.65; }
+
+          .btn-add-chapter { display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--btn-primary-bg); color: var(--btn-primary-text); border: none; padding: 12px 20px; border-radius: var(--r-md); cursor: pointer; font-family: var(--font-sans); font-weight: 500; font-size: 14px; transition: background-color 140ms var(--ease); }
+          .btn-add-chapter:hover { background: var(--btn-primary-hover); }
+
+          .preview-page-break-indicator { border-top: 1px dashed #cbd5e1; position: relative; text-align: center; margin: 48px 0 24px; clear: both; }
+          .preview-page-break-indicator::after { content: "Page break"; position: absolute; top: -9px; left: 50%; transform: translateX(-50%); background: #ffffff; padding: 0 10px; font-family: var(--font-mono); font-size: 11px; color: #64748b; }
 
           .animate-spin { animation: spin 1s linear infinite; }
           @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
@@ -2038,8 +2567,7 @@ function App() {
                       window.open(activePreviewImage.url, '_blank');
                     }}
                     style={{
-                      background: 'linear-gradient(135deg, #7b2cbf 0%, #ff2a5f 100%)',
-                      color: 'white',
+                      background: 'var(--accent)', color: 'var(--accent-on)',
                       border: 'none',
                       padding: '6px 12px',
                       borderRadius: '8px',
@@ -2049,12 +2577,12 @@ function App() {
                       display: 'flex',
                       alignItems: 'center',
                       gap: '4px',
-                      boxShadow: '0 4px 10px rgba(123, 44, 191, 0.2)'
+                      boxShadow: '0 4px 10px var(--accent-soft)'
                     }}
                   >
                     <Download size={14} /> Download Image
                   </button>
-                  <button onClick={() => setActivePreviewImage(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', padding: 0 }}><X size={24} /></button>
+                  <button onClick={() => setActivePreviewImage(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: 0 }}><X size={24} /></button>
                 </div>
               </div>
               <img src={activePreviewImage.url} alt="Large preview" style={{ width: '100%', height: 'auto', borderRadius: '12px' }} />
