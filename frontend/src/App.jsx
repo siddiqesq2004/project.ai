@@ -153,9 +153,41 @@ const formatScientificHtml = (raw) => {
 };
 
 function App() {
-  // Navigation & View States: Always default to 'landing' when searched or clicked!
-  const [currentView, setCurrentView] = useState('landing'); // 'landing' | 'studio'
-  const [showAuthModal, setShowAuthModal] = useState(false);
+  // Navigation & View States: Supports dedicated /login and /register pages
+  const [currentView, setCurrentView] = useState(() => {
+    const p = window.location.pathname.toLowerCase();
+    if (p === '/login' || p === '/signin') return 'login';
+    if (p === '/register' || p === '/signup') return 'register';
+    return 'landing';
+  }); // 'landing' | 'login' | 'register' | 'studio'
+
+  const navigateView = (view) => {
+    setCurrentView(view);
+    if (view === 'login') {
+      setAuthMode('login');
+      setIsVerifying(false);
+      window.history.pushState({}, '', '/login');
+    } else if (view === 'register') {
+      setAuthMode('signup');
+      setIsVerifying(false);
+      generateCaptcha();
+      window.history.pushState({}, '', '/register');
+    } else if (view === 'landing') {
+      setIsVerifying(false);
+      window.history.pushState({}, '', '/');
+    }
+  };
+
+  useEffect(() => {
+    const onPopState = () => {
+      const p = window.location.pathname.toLowerCase();
+      if (p === '/login' || p === '/signin') { setAuthMode('login'); setCurrentView('login'); }
+      else if (p === '/register' || p === '/signup') { setAuthMode('signup'); setCurrentView('register'); generateCaptcha(); }
+      else setCurrentView('landing');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   // Theme State (Dark Ink / Light Paper — persisted in localStorage)
   const [theme, setTheme] = useState(() => {
@@ -309,7 +341,7 @@ function App() {
     }
   }, [user?.email]);
 
-  const [usageStats, setUsageStats] = useState({ total_input_tokens: 0, total_output_tokens: 0, total_cost_usd: 0.0, anthropic_funded_credits: 50.00, anthropic_remaining_credits: 50.00, logs: [], students: [], student_limits: {}, api_status: 'operational', model: 'claude-haiku-4-5-20251001', model_name: 'Claude Haiku 4.5' });
+  const [usageStats, setUsageStats] = useState({ total_input_tokens: 0, total_output_tokens: 0, total_cost_usd: 0.0, anthropic_funded_credits: 50.00, anthropic_remaining_credits: 50.00, logs: [], activity_logs: [], students: [], student_limits: {}, api_status: 'operational', model: 'claude-haiku-4-5-20251001', model_name: 'Claude Haiku 4.5' });
 
   // Load Projects on login
   useEffect(() => {
@@ -342,6 +374,7 @@ function App() {
             anthropic_remaining_credits: statsRes.data.anthropic_remaining_credits,
             student_limits: statsRes.data.student_limits || {},
             logs: statsRes.data.logs || [],
+            activity_logs: statsRes.data.activity_logs || [],
             students: statsRes.data.students || [],
             api_status: statsRes.data.api_status || 'operational',
             model: statsRes.data.model || 'claude-haiku-4-5-20251001',
@@ -415,9 +448,9 @@ function App() {
       const userData = res.data.user;
       setUser(userData);
       localStorage.setItem('user_session', JSON.stringify(userData));
-      setShowAuthModal(false);
       setCurrentView('studio');
-      toast.success(authMode === 'login' ? `Welcome back, ${userData.name}!` : 'Account created successfully!');
+      window.history.pushState({}, '', '/');
+      toast.success(authMode === 'login' ? `Welcome back, ${userData.name}.` : 'Account created successfully.');
       
       // Reset form
       setAuthForm({ name: '', email: '', password: '', captchaInput: '' });
@@ -449,9 +482,9 @@ function App() {
       const userData = res.data.user;
       setUser(userData);
       localStorage.setItem('user_session', JSON.stringify(userData));
-      setShowAuthModal(false);
       setIsVerifying(false);
       setCurrentView('studio');
+      window.history.pushState({}, '', '/');
       toast.success(`Email verified. Welcome, ${userData.name}.`);
       setAuthForm({ name: '', email: '', password: '', captchaInput: '' });
       setVerifyCode('');
@@ -1122,7 +1155,7 @@ function App() {
         <div className="orb orb-4"></div>
       </div>
       
-      <div className={currentView === 'landing' ? "landing-view-wrapper" : "container"}>
+      <div className={currentView === 'landing' || currentView === 'login' || currentView === 'register' ? "landing-view-wrapper" : "container"}>
         <Toaster
           position="top-right"
           toastOptions={{
@@ -1142,288 +1175,264 @@ function App() {
         {currentView === 'landing' && (
           <LandingPage 
             onOpenAuth={(mode) => {
-              setAuthMode(mode);
-              setShowAuthModal(true);
+              navigateView(mode === 'signup' ? 'register' : 'login');
             }}
             isLoggedIn={!!user}
-            onOpenStudio={() => setCurrentView('studio')}
+            onOpenStudio={() => { setCurrentView('studio'); window.history.pushState({}, '', '/'); }}
             theme={theme}
             onToggleTheme={toggleTheme}
           />
         )}
 
-        {/* --- AUTH MODAL OVERLAY (Charcoal + Purple) --- */}
-        {showAuthModal && (
-          <div className="preview-modal-overlay" onClick={() => setShowAuthModal(false)} style={{ zIndex: 1200, padding: '1.25rem 1rem', overflowY: 'auto' }}>
-            <motion.div 
-              initial={{ scale: 0.95, opacity: 0, y: 15 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 15 }}
-              className="glass-card auth-card"
-              onClick={e => e.stopPropagation()}
-              style={{ 
-                position: 'relative', 
-                width: '100%', 
-                maxWidth: '430px', 
-                margin: 'auto', 
-                maxHeight: '92vh',
-                overflowY: 'auto',
-                padding: '1.6rem 1.85rem',
-                background: 'var(--bg-card)', 
-                border: '1px solid var(--accent-border)', 
-                boxShadow: '0 25px 60px rgba(0, 0, 0, 0.85), 0 0 35px var(--accent-soft)',
-                borderRadius: '20px'
-              }}
-            >
-              <button 
-                onClick={() => { setShowAuthModal(false); setIsVerifying(false); }}
-                style={{ 
-                  position: 'absolute', top: '1rem', right: '1rem', 
-                  background: 'none', border: 'none', color: 'var(--text-muted)', 
-                  cursor: 'pointer', display: 'flex', alignItems: 'center', 
-                  justifyContent: 'center', padding: '4px', zIndex: 10
-                }}
-                title="Close"
-              >
-                <X size={20} />
-              </button>
+        {/* --- DEDICATED SPLIT-SCREEN LOGIN & REGISTER PAGES --- */}
+        {(currentView === 'login' || currentView === 'register') && (
+          <div className="auth-split-page">
+            {/* Left Side: Separate Bespoke Editorial Image */}
+            <div className="auth-split-visual">
+              <img
+                src={currentView === 'login' ? '/auth-login.jpg' : '/auth-register.jpg'}
+                alt={currentView === 'login' ? 'Academic engineering research study desk' : 'Engineering drafting table for new scholars'}
+                className="auth-split-img"
+              />
+              <div className="auth-split-scrim" />
+              <div className="auth-split-caption">
+                <div className="font-mono" style={{ fontSize: 12, color: '#d99b43', marginBottom: 8 }}>
+                  {currentView === 'login' ? '01 · Scholar Sign In' : '02 · New Researcher Registration'}
+                </div>
+                <h2 style={{ fontSize: 28, fontWeight: 500, color: '#eef0f5', lineHeight: 1.2, marginBottom: 10 }}>
+                  {currentView === 'login'
+                    ? 'Continue your structured research synthesis.'
+                    : 'Start your thesis workflow in one workspace.'}
+                </h2>
+                <p style={{ fontSize: 14, color: 'rgba(238,240,245,0.78)', lineHeight: 1.6, margin: 0, maxWidth: 420 }}>
+                  {currentView === 'login'
+                    ? 'Access saved chapters, simulation benchmarks, defense slide decks, and exported reports.'
+                    : 'Email verification protects every student account and keeps institutional API credits secure.'}
+                </p>
+              </div>
+            </div>
 
-              <div className="auth-header-logo" style={{ marginBottom: '1.1rem', textAlign: 'center' }}>
-                <img 
-                  src="/logo.png" 
-                  alt="Project AI" 
-                  style={{ 
-                    width: '54px', 
-                    height: '54px', 
-                    objectFit: 'contain', 
-                    margin: '0 auto', 
-                    display: 'block', 
-                    filter: 'drop-shadow(0 0 14px var(--accent-border))' 
-                  }} 
-                />
-                <h2 style={{ fontSize: '1.65rem', color: 'var(--text-heading)', margin: '0.5rem 0 0', fontWeight: 800 }}>Project AI</h2>
-                <p style={{ color: 'var(--text-dim)', fontSize: '0.82rem', margin: '0.2rem 0 0' }}>Institutional Academic Portal</p>
+            {/* Right Side: Clean Themed Form Panel */}
+            <div className="auth-split-panel">
+              <div className="auth-split-topbar">
+                <button
+                  type="button"
+                  onClick={() => navigateView('landing')}
+                  className="btn-ghost"
+                  style={{ padding: '0 8px', height: 34, fontSize: 13 }}
+                >
+                  <ArrowLeft size={15} strokeWidth={1.5} /> Back to home
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  className="theme-toggle-btn"
+                  aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                  title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                >
+                  {theme === 'dark' ? <Sun size={16} strokeWidth={1.5} /> : <Moon size={16} strokeWidth={1.5} />}
+                </button>
               </div>
 
-              {isVerifying ? (
-                /* --- EMAIL VERIFICATION SCREEN --- */
-                <form onSubmit={handleVerifyCodeSubmit} style={{ marginTop: '0.8rem', textAlign: 'left' }}>
-                  <div style={{ textAlign: 'center', marginBottom: '1.25rem' }}>
-                    <div style={{
-                      width: '54px', height: '54px', borderRadius: '50%',
-                      background: 'var(--accent-soft)', border: '1px solid var(--accent-border)',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 0.75rem',
-                      color: 'var(--accent-text)'
-                    }}>
-                      <Mail size={24} />
-                    </div>
-                    <h3 style={{ fontSize: '1.2rem', color: 'var(--text-heading)', margin: '0 0 0.35rem', fontWeight: 700 }}>Verify Your Email</h3>
-                    <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', margin: 0, lineHeight: 1.45 }}>
-                      We sent a 6-digit verification code to:<br />
-                      <strong style={{ color: 'var(--accent-text)', wordBreak: 'break-all', fontSize: '0.88rem' }}>{verifyEmail}</strong>
-                    </p>
+              <div className="auth-split-form-wrap">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 24 }}>
+                  <img src="/logo.png" alt="Project AI" className="nav-brand-img" style={{ width: 34, height: 34 }} />
+                  <div>
+                    <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-heading)', lineHeight: 1.1 }}>Project AI</div>
+                    <div style={{ fontSize: 12, fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>Institutional portal</div>
                   </div>
+                </div>
 
-                  <div className="input-group" style={{ marginBottom: '1rem' }}>
-                    <label style={{ fontSize: '0.8rem', color: 'var(--text-heading)', marginBottom: '0.35rem', display: 'block', textAlign: 'center' }}>
-                      Enter 6-Digit Code
-                    </label>
-                    <div className="auth-input-wrapper" style={{
-                      background: 'var(--bg-raised)',
-                      border: '2px solid var(--accent-border)',
-                      borderRadius: '12px',
-                      padding: '0.5rem 0.75rem',
-                      textAlign: 'center'
-                    }}>
-                      <input 
-                        type="text" 
-                        maxLength={6}
-                        placeholder="••••••" 
-                        value={verifyCode} 
-                        onChange={(e) => setVerifyCode(e.target.value.replace(/[^0-9]/g, ''))}
-                        autoFocus
-                        required
+                {isVerifying ? (
+                  <form onSubmit={handleVerifyCodeSubmit} style={{ textAlign: 'left' }}>
+                    <h2 style={{ fontSize: 24, fontWeight: 500, color: 'var(--text-heading)', marginBottom: 6 }}>Verify your email</h2>
+                    <p style={{ color: 'var(--text-dim)', fontSize: 14, lineHeight: 1.55, marginBottom: 24 }}>
+                      We sent a 6-digit verification code from <strong style={{ color: 'var(--text-heading)' }}>info@rademics.ai</strong> to{' '}
+                      <strong style={{ color: 'var(--accent-text)', wordBreak: 'break-all' }}>{verifyEmail}</strong>.
+                    </p>
+
+                    <div className="input-group">
+                      <label htmlFor="otp-code">6-digit verification code <span style={{ color: 'var(--negative)' }}>*</span></label>
+                      <div className="auth-input-wrapper" style={{ borderColor: 'var(--accent-border)', justifyContent: 'center' }}>
+                        <input
+                          id="otp-code"
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          placeholder="000000"
+                          value={verifyCode}
+                          onChange={(e) => setVerifyCode(e.target.value.replace(/[^0-9]/g, ''))}
+                          autoFocus
+                          required
+                          style={{
+                            fontSize: 22,
+                            letterSpacing: '10px',
+                            textAlign: 'center',
+                            fontFamily: 'var(--font-mono)',
+                            fontWeight: 500,
+                            padding: '12px 0'
+                          }}
+                        />
+                      </div>
+                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                        Code expires in 15 minutes. Check your inbox (or spam/promotions folder if delayed).
+                      </span>
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="btn-primary"
+                      disabled={loading || verifyCode.length !== 6}
+                      style={{ width: '100%' }}
+                    >
+                      {loading ? <RefreshCw className="animate-spin" size={16} /> : <><ShieldCheck size={16} strokeWidth={1.5} /> Verify and activate account</>}
+                    </button>
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, fontSize: 13 }}>
+                      <button
+                        type="button"
+                        onClick={() => { setIsVerifying(false); setVerifyCode(''); navigateView('login'); }}
+                        style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, padding: 0 }}
+                      >
+                        <ArrowLeft size={14} strokeWidth={1.5} /> Back to sign in
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleResendCode}
+                        disabled={loading || resendCooldown > 0}
                         style={{
                           background: 'none',
                           border: 'none',
-                          outline: 'none',
-                          color: 'var(--text-heading)',
-                          fontSize: '1.6rem',
-                          letterSpacing: '10px',
-                          textAlign: 'center',
-                          width: '100%',
-                          fontWeight: 800,
-                          fontFamily: 'Courier New, monospace'
+                          color: resendCooldown > 0 ? 'var(--text-muted)' : 'var(--accent-text)',
+                          cursor: resendCooldown > 0 ? 'not-allowed' : 'pointer',
+                          fontWeight: 500,
+                          padding: 0
                         }}
-                      />
-                    </div>
-                    <p style={{ color: 'var(--text-muted)', fontSize: '0.74rem', margin: '0.4rem 0 0', textAlign: 'center' }}>
-                      Code expires in 15 minutes. Check your inbox or spam folder.
-                    </p>
-                  </div>
-
-                  <button 
-                    type="submit" 
-                    className="btn-primary" 
-                    disabled={loading || verifyCode.length !== 6}
-                    style={{ width: '100%', padding: '0.75rem', fontSize: '0.95rem', borderRadius: '10px', marginTop: '0.2rem' }}
-                  >
-                    {loading ? <RefreshCw className="animate-spin" size={16} /> : <><ShieldCheck size={16} /> Verify & Activate Account</>}
-                  </button>
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.1rem', fontSize: '0.78rem' }}>
-                    <button 
-                      type="button" 
-                      onClick={() => { setIsVerifying(false); setVerifyCode(''); }}
-                      style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.3rem', padding: 0 }}
-                    >
-                      <ArrowLeft size={13} /> Back to Sign In
-                    </button>
-
-                    <button 
-                      type="button" 
-                      onClick={handleResendCode}
-                      disabled={loading || resendCooldown > 0}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        color: resendCooldown > 0 ? 'var(--text-muted)' : 'var(--accent-text)',
-                        cursor: resendCooldown > 0 ? 'not-allowed' : 'pointer',
-                        fontWeight: 600,
-                        textDecoration: resendCooldown > 0 ? 'none' : 'underline',
-                        padding: 0
-                      }}
-                    >
-                      {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend Code'}
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                /* --- NORMAL LOGIN / REGISTER FORM --- */
-                <>
-                  <div className="auth-toggle-bar" style={{ background: 'var(--bg-raised)', border: '1px solid var(--accent-soft)', padding: '3px', borderRadius: '10px', display: 'flex', marginBottom: '1rem' }}>
-                    <button 
-                      className={`toggle-btn ${authMode === 'login' ? 'active' : ''}`}
-                      onClick={() => setAuthMode('login')}
-                      style={{
-                        flex: 1, padding: '0.45rem', borderRadius: '7px', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: '0.85rem',
-                        background: authMode === 'login' ? 'var(--accent-soft)' : 'transparent',
-                        color: authMode === 'login' ? 'var(--accent-text)' : 'var(--text-dim)',
-                        border: authMode === 'login' ? '1px solid var(--accent-border)' : '1px solid transparent',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem'
-                      }}
-                    >
-                      <User size={14} /> Sign In
-                    </button>
-                    <button 
-                      className={`toggle-btn ${authMode === 'signup' ? 'active' : ''}`}
-                      onClick={() => setAuthMode('signup')}
-                      style={{
-                        flex: 1, padding: '0.45rem', borderRadius: '7px', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: '0.85rem',
-                        background: authMode === 'signup' ? 'var(--accent-soft)' : 'transparent',
-                        color: authMode === 'signup' ? 'var(--accent-text)' : 'var(--text-dim)',
-                        border: authMode === 'signup' ? '1px solid var(--accent-border)' : '1px solid transparent',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem'
-                      }}
-                    >
-                      <Plus size={14} /> Register
-                    </button>
-                  </div>
-
-                  <form onSubmit={handleAuthSubmit} style={{ marginTop: '0.8rem', textAlign: 'left' }}>
-                    {authMode === 'signup' && (
-                      <div className="input-group" style={{ marginBottom: '0.75rem' }}>
-                        <label style={{ fontSize: '0.8rem', color: 'var(--text-heading)', marginBottom: '0.25rem', display: 'block' }}>Full Name</label>
-                        <div className="auth-input-wrapper" style={{ background: 'var(--bg-raised)', border: '1px solid var(--accent-soft)', borderRadius: '10px', padding: '0 0.75rem' }}>
-                          <User size={15} style={{ color: 'var(--accent)', marginRight: '0.5rem', flexShrink: 0 }} />
-                          <input 
-                            type="text" 
-                            placeholder="e.g. Alex Henderson" 
-                            value={authForm.name} 
-                            onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })}
-                            required
-                            style={{ background: 'none', border: 'none', outline: 'none', color: 'var(--text-heading)', padding: '9px 0', width: '100%', fontSize: '0.9rem' }}
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="input-group" style={{ marginBottom: '0.75rem' }}>
-                      <label style={{ fontSize: '0.8rem', color: 'var(--text-heading)', marginBottom: '0.25rem', display: 'block' }}>Institutional Email</label>
-                      <div className="auth-input-wrapper" style={{ background: 'var(--bg-raised)', border: '1px solid var(--accent-soft)', borderRadius: '10px', padding: '0 0.75rem' }}>
-                        <Mail size={15} style={{ color: 'var(--accent)', marginRight: '0.5rem', flexShrink: 0 }} />
-                        <input 
-                          type="email" 
-                          placeholder="e.g. name@domain.edu or gmail.com" 
-                          value={authForm.email} 
-                          onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
-                          required
-                          style={{ background: 'none', border: 'none', outline: 'none', color: 'var(--text-heading)', padding: '9px 0', width: '100%', fontSize: '0.9rem' }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="input-group" style={{ marginBottom: '0.75rem' }}>
-                      <label style={{ fontSize: '0.8rem', color: 'var(--text-heading)', marginBottom: '0.25rem', display: 'block' }}>Access Password</label>
-                      <div className="auth-input-wrapper" style={{ background: 'var(--bg-raised)', border: '1px solid var(--accent-soft)', borderRadius: '10px', padding: '0 0.75rem' }}>
-                        <Lock size={15} style={{ color: 'var(--accent)', marginRight: '0.5rem', flexShrink: 0 }} />
-                        <input 
-                          type="password" 
-                          placeholder="••••••••" 
-                          value={authForm.password} 
-                          onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
-                          required
-                          style={{ background: 'none', border: 'none', outline: 'none', color: 'var(--text-heading)', padding: '9px 0', width: '100%', fontSize: '0.9rem' }}
-                        />
-                      </div>
-                    </div>
-
-                    {authMode === 'signup' && (
-                      <div className="input-group" style={{ marginBottom: '0.75rem' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
-                          <label style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-heading)' }}>
-                            CAPTCHA: <strong style={{ color: 'var(--accent-text)' }}>{captcha.question}</strong>
-                          </label>
-                          <button 
-                            type="button" 
-                            onClick={generateCaptcha} 
-                            style={{ background: 'none', border: 'none', color: 'var(--accent-text)', cursor: 'pointer', fontSize: '0.75rem', textDecoration: 'underline', padding: 0 }}
-                          >
-                            Refresh
-                          </button>
-                        </div>
-                        <div className="auth-input-wrapper" style={{ background: 'var(--bg-raised)', border: '1px solid var(--accent-soft)', borderRadius: '10px', padding: '0 0.75rem' }}>
-                          <Shield size={15} style={{ color: 'var(--accent)', marginRight: '0.5rem', flexShrink: 0 }} />
-                          <input 
-                            type="text" 
-                            placeholder="Answer sum..." 
-                            value={authForm.captchaInput} 
-                            onChange={(e) => setAuthForm({ ...authForm, captchaInput: e.target.value })}
-                            required
-                            style={{ background: 'none', border: 'none', outline: 'none', color: 'var(--text-heading)', padding: '9px 0', width: '100%', fontSize: '0.9rem' }}
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    <button 
-                      type="submit" 
-                      className="btn-primary" 
-                      disabled={loading}
-                      style={{ width: '100%', padding: '0.75rem', fontSize: '0.95rem', marginTop: '0.4rem', borderRadius: '10px' }}
-                    >
-                      {loading ? <RefreshCw className="animate-spin" size={16} /> : (
-                        authMode === 'login' ? <><ArrowRight size={16} strokeWidth={1.5} /> Sign in to studio</> : <><User size={16} strokeWidth={1.5} /> Create account</>
-                      )}
-                    </button>
-
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', marginTop: '0.75rem', color: 'var(--text-muted)', fontSize: '0.75rem' }}>
-                      <Shield size={12} style={{ color: 'var(--accent)' }} /> AES-256 Encrypted Session
+                      >
+                        {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend code'}
+                      </button>
                     </div>
                   </form>
-                </>
-              )}
-            </motion.div>
+                ) : (
+                  <>
+                    <div style={{ marginBottom: 24 }}>
+                      <h2 style={{ fontSize: 26, fontWeight: 500, color: 'var(--text-heading)', marginBottom: 6 }}>
+                        {currentView === 'login' ? 'Sign in to Project AI' : 'Create a student account'}
+                      </h2>
+                      <p style={{ fontSize: 14, color: 'var(--text-dim)', margin: 0 }}>
+                        {currentView === 'login'
+                          ? 'Enter your institutional email and password to open your workspace.'
+                          : 'All fields are mandatory. You will verify your email with a 6-digit code.'}
+                      </p>
+                    </div>
+
+                    <form onSubmit={handleAuthSubmit} style={{ textAlign: 'left' }}>
+                      {currentView === 'register' && (
+                        <div className="input-group" style={{ marginBottom: 16 }}>
+                          <label htmlFor="reg-name">Full name <span style={{ color: 'var(--negative)' }}>*</span></label>
+                          <div className="auth-input-wrapper">
+                            <User size={15} strokeWidth={1.5} className="auth-icon" />
+                            <input
+                              id="reg-name"
+                              type="text"
+                              placeholder="Alex Henderson"
+                              value={authForm.name}
+                              onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })}
+                              required
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="input-group" style={{ marginBottom: 16 }}>
+                        <label htmlFor="auth-email">Email address <span style={{ color: 'var(--negative)' }}>*</span></label>
+                        <div className="auth-input-wrapper">
+                          <Mail size={15} strokeWidth={1.5} className="auth-icon" />
+                          <input
+                            id="auth-email"
+                            type="email"
+                            placeholder="name@university.edu"
+                            value={authForm.email}
+                            onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
+                            required
+                          />
+                        </div>
+                      </div>
+
+                      <div className="input-group" style={{ marginBottom: 16 }}>
+                        <label htmlFor="auth-password">Password <span style={{ color: 'var(--negative)' }}>*</span></label>
+                        <div className="auth-input-wrapper">
+                          <Lock size={15} strokeWidth={1.5} className="auth-icon" />
+                          <input
+                            id="auth-password"
+                            type="password"
+                            placeholder={currentView === 'register' ? 'Minimum 6 characters' : 'Enter password'}
+                            minLength={currentView === 'register' ? 6 : undefined}
+                            value={authForm.password}
+                            onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
+                            required
+                          />
+                        </div>
+                      </div>
+
+                      {currentView === 'register' && (
+                        <div className="input-group" style={{ marginBottom: 20 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <label htmlFor="reg-captcha" style={{ margin: 0 }}>
+                              Security check: <span className="font-mono" style={{ color: 'var(--accent-text)' }}>{captcha.question}</span> <span style={{ color: 'var(--negative)' }}>*</span>
+                            </label>
+                            <button
+                              type="button"
+                              onClick={generateCaptcha}
+                              style={{ background: 'none', border: 'none', color: 'var(--accent-text)', cursor: 'pointer', fontSize: 12, padding: 0 }}
+                            >
+                              Refresh
+                            </button>
+                          </div>
+                          <div className="auth-input-wrapper">
+                            <Shield size={15} strokeWidth={1.5} className="auth-icon" />
+                            <input
+                              id="reg-captcha"
+                              type="text"
+                              inputMode="numeric"
+                              placeholder="Enter sum"
+                              value={authForm.captchaInput}
+                              onChange={(e) => setAuthForm({ ...authForm, captchaInput: e.target.value })}
+                              required
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <button
+                        type="submit"
+                        className="btn-primary"
+                        disabled={loading}
+                        style={{ width: '100%', marginTop: 4 }}
+                      >
+                        {loading ? <RefreshCw className="animate-spin" size={16} /> : (
+                          currentView === 'login'
+                            ? <><span>Sign in to studio</span><ArrowRight size={15} strokeWidth={1.5} /></>
+                            : <><span>Create account & send code</span><ArrowRight size={15} strokeWidth={1.5} /></>
+                        )}
+                      </button>
+                    </form>
+
+                    <div style={{ marginTop: 20, paddingTop: 20, borderTop: '1px solid var(--border)', fontSize: 13, color: 'var(--text-dim)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <span>{currentView === 'login' ? 'New to Project AI?' : 'Already have an account?'}</span>
+                      <button
+                        type="button"
+                        onClick={() => navigateView(currentView === 'login' ? 'register' : 'login')}
+                        style={{ background: 'none', border: 'none', color: 'var(--accent-text)', fontWeight: 500, cursor: 'pointer', padding: 0, fontSize: 13 }}
+                      >
+                        {currentView === 'login' ? 'Create an account →' : 'Sign in →'}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
         )}
 
@@ -1439,11 +1448,11 @@ function App() {
                 Please sign in with your institutional credentials or create a new student account to access the research generator studio.
               </p>
               <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
-                <button className="btn-primary" onClick={() => { setAuthMode('login'); setShowAuthModal(true); }}>
-                  <User size={18} /> Sign In
+                <button className="btn-primary" onClick={() => navigateView('login')}>
+                  <User size={18} /> Sign in
                 </button>
-                <button className="btn-ghost" onClick={() => setCurrentView('landing')}>
-                  <ArrowLeft size={16} /> Back to Landing Page
+                <button className="btn-ghost" onClick={() => navigateView('landing')}>
+                  <ArrowLeft size={16} /> Back to home
                 </button>
               </div>
             </div>
@@ -2057,6 +2066,57 @@ function App() {
                 </tbody>
               </table>
             </div>
+
+            {/* User Activity & Security Log (IP, Location, User Name, Timestamp) */}
+            <div className="project-list-controls" style={{ marginTop: '2.5rem' }}>
+              <div>
+                <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Shield size={18} strokeWidth={1.5} style={{ color: 'var(--accent-text)' }} /> User Activity Log
+                </h3>
+                <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+                  Sign-ins, registrations, OTP verifications, rate-limit events, IP addresses, and locations
+                </p>
+              </div>
+            </div>
+
+            <div className="glass-card admin-table-card" style={{ marginTop: '1rem', maxHeight: '420px', overflowY: 'auto' }}>
+              <table className="admin-projects-table">
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Action</th>
+                    <th>Details</th>
+                    <th>IP Address</th>
+                    <th>Location</th>
+                    <th>Date / Time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(usageStats.activity_logs || []).map((act) => (
+                    <tr key={act.id} style={{ cursor: 'default' }}>
+                      <td>
+                        <div style={{ fontWeight: 500, color: 'var(--text-heading)' }}>{act.user_name || 'Unknown'}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{act.email}</div>
+                      </td>
+                      <td>
+                        <span className="admin-domain-badge">{act.action}</span>
+                      </td>
+                      <td style={{ color: 'var(--text-dim)', fontSize: 12 }}>{act.details || '—'}</td>
+                      <td style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--accent-text)' }}>{act.ip_address || 'Unknown'}</td>
+                      <td style={{ fontSize: 12, color: 'var(--text-dim)' }}>{act.location || 'Unknown'}</td>
+                      <td className="admin-td-date">{act.created_at}</td>
+                    </tr>
+                  ))}
+                  {(!usageStats.activity_logs || usageStats.activity_logs.length === 0) && (
+                    <tr>
+                      <td colSpan="6" style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-muted)' }}>
+                        No user activity logs recorded yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </motion.div>
         )}
 
@@ -2612,7 +2672,24 @@ function App() {
             .studio-rail-footer { display: none; }
           }
 
-          /* Auth Modal */
+          /* Split-Screen Dedicated Login & Register Pages */
+          .auth-split-page { display: grid; grid-template-columns: 1.05fr 1fr; min-height: 100vh; width: 100%; background: var(--bg-color); }
+          .auth-split-visual { position: relative; overflow: hidden; background: #0d0f15; min-height: 100vh; }
+          .auth-split-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+          .auth-split-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(9, 11, 16, 0.15) 0%, rgba(9, 11, 16, 0.35) 55%, rgba(9, 11, 16, 0.88) 100%); }
+          .auth-split-caption { position: absolute; left: 40px; right: 40px; bottom: 40px; z-index: 2; }
+          .auth-split-panel { display: flex; flex-direction: column; min-height: 100vh; padding: 24px 36px 40px; background: var(--bg-color); }
+          .auth-split-topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 32px; }
+          .auth-split-form-wrap { width: 100%; max-width: 420px; margin: auto; }
+          @media (max-width: 860px) {
+            .auth-split-page { grid-template-columns: 1fr; }
+            .auth-split-visual { min-height: 220px; max-height: 260px; }
+            .auth-split-caption { left: 20px; right: 20px; bottom: 20px; }
+            .auth-split-caption h2 { font-size: 20px !important; }
+            .auth-split-panel { min-height: auto; padding: 20px; }
+          }
+
+          /* Auth Shared Styles */
           .auth-portal-wrapper { display: flex; justify-content: center; align-items: center; min-height: 80vh; padding: 16px; }
           .auth-card { max-width: 430px; width: 100%; padding: 28px; text-align: center; background: var(--bg-card) !important; border: 1px solid var(--border-strong) !important; border-radius: var(--r-xl) !important; box-shadow: var(--shadow-modal) !important; }
           .auth-header-logo { margin-bottom: 20px; }

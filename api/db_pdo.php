@@ -56,6 +56,9 @@ class Database {
             credit_limit REAL DEFAULT 3.00,
             auth_token TEXT,
             token_expiry TEXT,
+            is_verified INTEGER DEFAULT 0,
+            verification_code TEXT,
+            code_expiry TEXT,
             created_at TEXT NOT NULL
         );
 
@@ -83,9 +86,37 @@ class Database {
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS activity_logs (
+            id TEXT PRIMARY KEY,
+            user_name TEXT,
+            email TEXT NOT NULL,
+            action TEXT NOT NULL,
+            details TEXT,
+            ip_address TEXT,
+            location TEXT,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS otp_rate_limits (
+            id TEXT PRIMARY KEY,
+            email TEXT NOT NULL,
+            ip_address TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        );
         ";
 
         self::$pdo->exec($sql);
+
+        // Auto-migrate verification columns for existing databases
+        try { self::$pdo->exec("ALTER TABLE users ADD COLUMN is_verified INTEGER DEFAULT 0;"); } catch (Exception $e) {}
+        try { self::$pdo->exec("ALTER TABLE users ADD COLUMN verification_code TEXT;"); } catch (Exception $e) {}
+        try { self::$pdo->exec("ALTER TABLE users ADD COLUMN code_expiry TEXT;"); } catch (Exception $e) {}
+
+        // Ensure pre-existing accounts are considered verified
+        try {
+            self::$pdo->exec("UPDATE users SET is_verified = 1 WHERE is_verified IS NULL OR (is_verified = 0 AND verification_code IS NULL)");
+        } catch (Exception $e) {}
 
         // Initialize default Anthropic funded credit limit if missing
         $stmt = self::$pdo->prepare("SELECT value FROM settings WHERE key = 'anthropic_funded_credits'");

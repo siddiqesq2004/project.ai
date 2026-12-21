@@ -18,25 +18,43 @@ class JsonDB {
         return $user ?: null;
     }
 
-    public static function createUser($name, $email, $password) {
-        if (self::findUserByEmail($email)) {
-            return false;
+    public static function createUser($name, $email, $password, $isVerified = 0) {
+        $existing = self::findUserByEmail($email);
+        $pdo = self::getPdo();
+
+        if ($existing) {
+            // If user is already verified, prevent duplicate signup
+            if ((int)($existing['is_verified'] ?? 0) === 1) {
+                return false;
+            }
+            // If user exists but is unverified, update password and name so they can complete verification
+            $hash = password_hash($password, PASSWORD_DEFAULT);
+            $stmt = $pdo->prepare("UPDATE users SET name = :name, password = :password WHERE LOWER(email) = LOWER(:email)");
+            $stmt->execute([':name' => $name, ':password' => $hash, ':email' => $email]);
+            return [
+                "id" => $existing['id'],
+                "name" => $name,
+                "email" => $email,
+                "credit_limit" => 3.00,
+                "is_verified" => 0,
+                "created_at" => $existing['created_at']
+            ];
         }
 
         $id = uniqid();
         $hash = password_hash($password, PASSWORD_DEFAULT);
         $now = date('Y-m-d H:i:s');
 
-        $pdo = self::getPdo();
         $stmt = $pdo->prepare("
-            INSERT INTO users (id, name, email, password, credit_limit, created_at)
-            VALUES (:id, :name, :email, :password, 3.00, :created_at)
+            INSERT INTO users (id, name, email, password, credit_limit, is_verified, created_at)
+            VALUES (:id, :name, :email, :password, 3.00, :is_verified, :created_at)
         ");
         $stmt->execute([
             ':id' => $id,
             ':name' => $name,
             ':email' => $email,
             ':password' => $hash,
+            ':is_verified' => $isVerified,
             ':created_at' => $now
         ]);
 
@@ -45,8 +63,51 @@ class JsonDB {
             "name" => $name,
             "email" => $email,
             "credit_limit" => 3.00,
+            "is_verified" => $isVerified,
             "created_at" => $now
         ];
+    }
+
+    public static function setVerificationCode($email, $code, $expiryMinutes = 15): bool {
+        $pdo = self::getPdo();
+        $expiry = date('Y-m-d H:i:s', strtotime("+$expiryMinutes minutes"));
+        $stmt = $pdo->prepare("UPDATE users SET verification_code = :code, code_expiry = :expiry WHERE LOWER(email) = LOWER(:email)");
+        return $stmt->execute([
+            ':code' => (string)$code,
+            ':expiry' => $expiry,
+            ':email' => $email
+        ]);
+    }
+
+    public static function verifyCode($email, $code): array {
+        $user = self::findUserByEmail($email);
+        if (!$user) {
+            return ['success' => false, 'error' => 'Account not found.'];
+        }
+
+        if ((int)($user['is_verified'] ?? 0) === 1) {
+            return ['success' => true, 'already_verified' => true, 'user' => $user];
+        }
+
+        $storedCode = trim((string)($user['verification_code'] ?? ''));
+        $inputCode = trim((string)$code);
+        $expiry = $user['code_expiry'] ?? null;
+
+        if (empty($storedCode) || $storedCode !== $inputCode) {
+            return ['success' => false, 'error' => 'Incorrect verification code. Please check your email.'];
+        }
+
+        if ($expiry && strtotime($expiry) < time()) {
+            return ['success' => false, 'error' => 'Verification code has expired. Please request a new code.'];
+        }
+
+        // Mark user verified and clear code
+        $pdo = self::getPdo();
+        $stmt = $pdo->prepare("UPDATE users SET is_verified = 1, verification_code = NULL, code_expiry = NULL WHERE LOWER(email) = LOWER(:email)");
+        $stmt->execute([':email' => $email]);
+
+        $user['is_verified'] = 1;
+        return ['success' => true, 'user' => $user];
     }
 
     public static function verifyUser($email, $password) {
@@ -63,6 +124,15 @@ class JsonDB {
 
         $user = self::findUserByEmail($email);
         if ($user && password_verify($password, $user['password'])) {
+            // If email is not verified, require verification
+            if ((int)($user['is_verified'] ?? 0) === 0) {
+                return [
+                    "unverified" => true,
+                    "name" => $user['name'],
+                    "email" => $user['email']
+                ];
+            }
+
             $token = self::createSessionToken($user['email']);
             return [
                 "role" => "student",
@@ -198,9 +268,9 @@ class JsonDB {
     public static function logUsage($email, $action, $inputTokens, $outputTokens) {
         $pdo = self::getPdo();
 
-        // Claude Opus pricing: $15.00/M input, $75.00/M output
-        $inputCost = ($inputTokens / 1000000) * 15.00;
-        $outputCost = ($outputTokens / 1000000) * 75.00;
+        // Claude Haiku 4.5 pricing (claude-haiku-4-5-20251001): $0.80/M input, $4.00/M output
+        $inputCost = ($inputTokens / 1000000) * 0.80;
+        $outputCost = ($outputTokens / 1000000) * 4.00;
         $totalCost = $inputCost + $outputCost;
         $now = date('Y-m-d H:i:s');
         $id = uniqid();
@@ -290,8 +360,14 @@ class JsonDB {
             ];
         }
 
-        // 4. Recent logs
+        // 4. Recent usage logs
         $logs = $pdo->query("SELECT * FROM usage_logs ORDER BY created_at DESC LIMIT 150")->fetchAll();
+
+        // 5. Recent activity logs (admin dashboard)
+        $activityLogs = [];
+        try {
+            $activityLogs = $pdo->query("SELECT * FROM activity_logs ORDER BY created_at DESC LIMIT 200")->fetchAll();
+        } catch (Exception $e) {}
 
         return [
             "total_input_tokens" => $totalInput,
@@ -301,7 +377,8 @@ class JsonDB {
             "anthropic_remaining_credits" => round($remaining, 4),
             "student_limits" => $studentLimits,
             "students" => $studentsList,
-            "logs" => $logs
+            "logs" => $logs,
+            "activity_logs" => $activityLogs
         ];
     }
 
@@ -337,6 +414,118 @@ class JsonDB {
         $stmt = $pdo->prepare("UPDATE users SET credit_limit = credit_limit + :amount WHERE LOWER(email) = LOWER(:email)");
         $stmt->execute([':amount' => (float)$amount, ':email' => $email]);
         return $stmt->rowCount() > 0;
+    }
+
+    // --- Client IP, Geo Location, Activity Log & OTP Rate Limiting ---
+    public static function getClientIp(): string {
+        $candidates = [
+            $_SERVER['HTTP_CF_CONNECTING_IP'] ?? '',
+            $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '',
+            $_SERVER['HTTP_X_REAL_IP'] ?? '',
+            $_SERVER['REMOTE_ADDR'] ?? ''
+        ];
+        foreach ($candidates as $raw) {
+            if (empty($raw)) continue;
+            $parts = explode(',', $raw);
+            $ip = trim($parts[0]);
+            if (filter_var($ip, FILTER_VALIDATE_IP)) {
+                return $ip;
+            }
+        }
+        return 'Unknown';
+    }
+
+    public static function getIpLocation(string $ip): string {
+        if ($ip === 'Unknown' || $ip === '127.0.0.1' || $ip === '::1') {
+            return 'Local / Internal';
+        }
+        try {
+            $ctx = stream_context_create(['http' => ['timeout' => 2]]);
+            $resp = @file_get_contents("http://ip-api.com/json/{$ip}?fields=status,city,regionName,country", false, $ctx);
+            if ($resp) {
+                $data = json_decode($resp, true);
+                if (is_array($data) && ($data['status'] ?? '') === 'success') {
+                    $parts = array_filter([$data['city'] ?? '', $data['regionName'] ?? '', $data['country'] ?? '']);
+                    if (!empty($parts)) return implode(', ', $parts);
+                }
+            }
+        } catch (Exception $e) {}
+        return 'Unknown location';
+    }
+
+    public static function logActivity(string $userName, string $email, string $action, string $details = ''): void {
+        try {
+            $pdo = self::getPdo();
+            $ip = self::getClientIp();
+            $location = self::getIpLocation($ip);
+            $stmt = $pdo->prepare("
+                INSERT INTO activity_logs (id, user_name, email, action, details, ip_address, location, created_at)
+                VALUES (:id, :user_name, :email, :action, :details, :ip_address, :location, :created_at)
+            ");
+            $stmt->execute([
+                ':id' => uniqid('act_', true),
+                ':user_name' => $userName ?: 'Unknown',
+                ':email' => $email,
+                ':action' => $action,
+                ':details' => $details,
+                ':ip_address' => $ip,
+                ':location' => $location,
+                ':created_at' => date('Y-m-d H:i:s')
+            ]);
+        } catch (Exception $e) {
+            error_log("Activity log warning: " . $e->getMessage());
+        }
+    }
+
+    public static function checkOtpRateLimit(string $email, string $ip): array {
+        $pdo = self::getPdo();
+        $now = time();
+        $oneHourAgo = $now - 3600;
+        $cooldownAgo = $now - 60;
+
+        // Clean up old rows older than 2 hours
+        try {
+            $cleanup = $pdo->prepare("DELETE FROM otp_rate_limits WHERE created_at < :cutoff");
+            $cleanup->execute([':cutoff' => $now - 7200]);
+        } catch (Exception $e) {}
+
+        // 1. 60-second cooldown per email
+        $stmt = $pdo->prepare("SELECT MAX(created_at) as last_sent FROM otp_rate_limits WHERE LOWER(email) = LOWER(:email)");
+        $stmt->execute([':email' => $email]);
+        $lastSent = (int)($stmt->fetch()['last_sent'] ?? 0);
+        if ($lastSent > $cooldownAgo) {
+            $wait = 60 - ($now - $lastSent);
+            return ['allowed' => false, 'error' => "Please wait {$wait} seconds before requesting another verification code."];
+        }
+
+        // 2. Max 5 codes per hour per email
+        $stmt = $pdo->prepare("SELECT COUNT(*) as cnt FROM otp_rate_limits WHERE LOWER(email) = LOWER(:email) AND created_at >= :since");
+        $stmt->execute([':email' => $email, ':since' => $oneHourAgo]);
+        if ((int)($stmt->fetch()['cnt'] ?? 0) >= 5) {
+            return ['allowed' => false, 'error' => 'Too many verification code requests for this email. Please try again in an hour.'];
+        }
+
+        // 3. Max 15 codes per hour per IP
+        $stmt = $pdo->prepare("SELECT COUNT(*) as cnt FROM otp_rate_limits WHERE ip_address = :ip AND created_at >= :since");
+        $stmt->execute([':ip' => $ip, ':since' => $oneHourAgo]);
+        if ((int)($stmt->fetch()['cnt'] ?? 0) >= 15) {
+            return ['allowed' => false, 'error' => 'Too many verification code requests from your network. Please try again later.'];
+        }
+
+        return ['allowed' => true];
+    }
+
+    public static function recordOtpSend(string $email, string $ip): void {
+        try {
+            $pdo = self::getPdo();
+            $stmt = $pdo->prepare("INSERT INTO otp_rate_limits (id, email, ip_address, created_at) VALUES (:id, :email, :ip, :ts)");
+            $stmt->execute([
+                ':id' => uniqid('otp_', true),
+                ':email' => strtolower($email),
+                ':ip' => $ip,
+                ':ts' => time()
+            ]);
+        } catch (Exception $e) {}
     }
 }
 ?>
