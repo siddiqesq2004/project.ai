@@ -1051,11 +1051,13 @@ function App() {
         </div>
         <div className="studio-rail-footer">
           <div className="studio-rail-progress-label">
-            <span>Phase</span>
-            <span className="font-mono tabular-nums">{String(step + 1).padStart(2, '0')} / 05</span>
+            <span className="font-mono tabular-nums">Progress: {Math.round((step / (phases.length - 1)) * 100)}%</span>
+            <span className="font-mono tabular-nums" style={{ color: 'var(--accent-text)' }}>
+              {String(step + 1).padStart(2, '0')} / {String(phases.length).padStart(2, '0')}
+            </span>
           </div>
           <div className="studio-rail-progress-track">
-            <div className="studio-rail-progress-fill" style={{ width: `${((step + 1) / 5) * 100}%` }} />
+            <div className="studio-rail-progress-fill" style={{ width: `${Math.round((step / (phases.length - 1)) * 100)}%` }} />
           </div>
         </div>
       </aside>
@@ -2559,7 +2561,7 @@ function App() {
 
           .studio-rail-footer { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
           .studio-rail-progress-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); margin-bottom: 8px; }
-          .studio-rail-progress-track { width: 100%; height: 4px; background: var(--border); border-radius: 4px; overflow: hidden; }
+          .studio-rail-progress-track { width: 100%; height: 6px; background: var(--border); border-radius: 4px; overflow: hidden; }
           .studio-rail-progress-fill { height: 100%; background: var(--accent); border-radius: 4px; transition: width 240ms var(--ease); }
 
           @media (max-width: 860px) {
