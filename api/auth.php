@@ -59,6 +59,11 @@ if ($action === 'signup') {
         exit;
     }
 
+    if (empty($input['consent_accepted'])) {
+        echo json_encode(["error" => "Please accept the Terms, Privacy Policy, and data processing consent."]);
+        exit;
+    }
+
     if (strlen($password) < 6) {
         echo json_encode(["error" => "Password must be at least 6 characters long."]);
         exit;

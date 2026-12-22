@@ -169,7 +169,7 @@ const comparisonPoints = [
   }
 ];
 
-export default function LandingPage({ onOpenAuth, isLoggedIn, onOpenStudio, theme = 'dark', onToggleTheme }) {
+export default function LandingPage({ onOpenAuth, isLoggedIn, onOpenStudio, theme = 'dark', onToggleTheme, onNavigateLegal }) {
   const [activePhase, setActivePhase] = useState(0);
   const [openFaq, setOpenFaq] = useState(null);
   const [activeDomain, setActiveDomain] = useState(0);
@@ -568,20 +568,20 @@ return solveOptimalFiltering(lidar, radar, camera);`
             <div className="stat-label-modern">Structured pipeline</div>
           </div>
           <div className="stat-card-modern">
-            <AnimatedCounter target={99.4} decimals={1} suffix="%" />
-            <div className="stat-label-modern">Formatting consistency</div>
+            <AnimatedCounter target={8} />
+            <div className="stat-label-modern">Chapters per report</div>
+          </div>
+          <div className="stat-card-modern">
+            <AnimatedCounter target={3} />
+            <div className="stat-label-modern">Export formats (.doc/.pptx/.zip)</div>
           </div>
           <div className="stat-card-modern">
             <AnimatedCounter target={15} suffix="+" />
             <div className="stat-label-modern">Engineering domains</div>
           </div>
           <div className="stat-card-modern">
-            <AnimatedCounter target={14850} suffix="+" />
-            <div className="stat-label-modern">Sections synthesized</div>
-          </div>
-          <div className="stat-card-modern">
-            <AnimatedCounter target={8} />
-            <div className="stat-label-modern">Chapters per report</div>
+            <AnimatedCounter target={0} />
+            <div className="stat-label-modern">Ad trackers</div>
           </div>
         </div>
       </section>
@@ -941,24 +941,12 @@ return solveOptimalFiltering(lidar, radar, camera);`
             </div>
 
             <div className="footer-col">
-              <div className="footer-col-title">Platform</div>
+              <div className="footer-col-title">Legal &amp; privacy</div>
               <ul className="footer-links">
-                <li><a href="#features">Capabilities</a></li>
-                <li><a href="#comparison">Compare</a></li>
-                <li><a href="#faq">FAQ</a></li>
-                <li>
-                  <a
-                    href="#top"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      if (isLoggedIn) onOpenStudio();
-                      else onOpenAuth('signup');
-                    }}
-                    style={{ color: 'var(--accent-text)', fontWeight: 500 }}
-                  >
-                    Open studio →
-                  </a>
-                </li>
+                <li><a href="/privacy" onClick={(e) => { e.preventDefault(); onNavigateLegal && onNavigateLegal('privacy'); }}>Privacy policy</a></li>
+                <li><a href="/terms" onClick={(e) => { e.preventDefault(); onNavigateLegal && onNavigateLegal('terms'); }}>Terms &amp; conditions</a></li>
+                <li><a href="/cookies" onClick={(e) => { e.preventDefault(); onNavigateLegal && onNavigateLegal('cookies'); }}>Cookies policy</a></li>
+                <li><a href="/refund-policy" onClick={(e) => { e.preventDefault(); onNavigateLegal && onNavigateLegal('refund'); }}>Refund policy</a></li>
               </ul>
             </div>
           </div>
@@ -970,7 +958,10 @@ return solveOptimalFiltering(lidar, radar, camera);`
             </div>
             <div className="footer-badge">
               <CheckCircle2 size={14} strokeWidth={1.5} className="footer-badge-icon" />
-              <span>IEEE structured deliverables</span>
+              <span>DPDP Act 2023 aligned</span>
+            </div>
+            <div className="footer-badge">
+              <span>Coimbatore, Tamil Nadu, India · <a href="mailto:info@rademics.ai" style={{ color: 'var(--accent-text)', textDecoration: 'none' }}>info@rademics.ai</a></span>
             </div>
           </div>
 

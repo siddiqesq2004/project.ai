@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import toast, { Toaster } from 'react-hot-toast';
 import LandingPage from './components/LandingPage';
+import LegalPage from './components/LegalPages';
 
 const SimpleEditor = ({ value, onChange }) => {
   const handleCommand = (e, cmd) => {
@@ -208,37 +209,45 @@ function TurnstileWidget({ siteKey, theme, resetKey, onVerify, onExpire }) {
 }
 
 function App() {
-  // Navigation & View States: Supports dedicated /login and /register pages
-  const [currentView, setCurrentView] = useState(() => {
+  // Navigation & View States: Supports dedicated /login, /register, and legal routes
+  const resolvePathView = () => {
     const p = window.location.pathname.toLowerCase();
     if (p === '/login' || p === '/signin') return 'login';
     if (p === '/register' || p === '/signup') return 'register';
+    if (p === '/privacy') return 'privacy';
+    if (p === '/terms') return 'terms';
+    if (p === '/cookies') return 'cookies';
+    if (p === '/refund-policy' || p === '/refund') return 'refund';
     return 'landing';
-  }); // 'landing' | 'login' | 'register' | 'studio'
+  };
+  const [currentView, setCurrentView] = useState(resolvePathView); // 'landing' | 'login' | 'register' | 'privacy' | 'terms' | 'cookies' | 'refund' | 'studio'
 
   const navigateView = (view) => {
     setCurrentView(view);
-    if (view === 'login') {
-      setAuthMode('login');
-      setIsVerifying(false);
-      window.history.pushState({}, '', '/login');
-    } else if (view === 'register') {
-      setAuthMode('signup');
-      setIsVerifying(false);
-      generateCaptcha();
-      window.history.pushState({}, '', '/register');
-    } else if (view === 'landing') {
-      setIsVerifying(false);
-      window.history.pushState({}, '', '/');
+    const paths = {
+      login: '/login',
+      register: '/register',
+      privacy: '/privacy',
+      terms: '/terms',
+      cookies: '/cookies',
+      refund: '/refund-policy',
+      landing: '/'
+    };
+    if (view === 'login') { setAuthMode('login'); setIsVerifying(false); }
+    else if (view === 'register') { setAuthMode('signup'); setIsVerifying(false); generateCaptcha(); }
+    else if (view === 'landing') { setIsVerifying(false); }
+    if (paths[view]) {
+      window.history.pushState({}, '', paths[view]);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
   useEffect(() => {
     const onPopState = () => {
-      const p = window.location.pathname.toLowerCase();
-      if (p === '/login' || p === '/signin') { setAuthMode('login'); setCurrentView('login'); }
-      else if (p === '/register' || p === '/signup') { setAuthMode('signup'); setCurrentView('register'); generateCaptcha(); }
-      else setCurrentView('landing');
+      const next = resolvePathView();
+      if (next === 'login') setAuthMode('login');
+      else if (next === 'register') { setAuthMode('signup'); generateCaptcha(); }
+      setCurrentView(next);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -285,6 +294,15 @@ function App() {
   const [showPassword, setShowPassword] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+  const [consentAccepted, setConsentAccepted] = useState(false);
+  const [storageNoticeAccepted, setStorageNoticeAccepted] = useState(() => {
+    try { return localStorage.getItem('project_ai_storage_notice') === '1'; } catch { return true; }
+  });
+
+  const acceptStorageNotice = () => {
+    setStorageNoticeAccepted(true);
+    try { localStorage.setItem('project_ai_storage_notice', '1'); } catch {}
+  };
 
   useEffect(() => {
     let timer;
@@ -338,6 +356,18 @@ function App() {
   const [generatedContent, setGeneratedContent] = useState(null);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [activePreviewImage, setActivePreviewImage] = useState(null);
+
+  // Keyboard accessibility: close preview modals on Escape
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (activePreviewImage) setActivePreviewImage(null);
+        else if (showPreviewModal) setShowPreviewModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activePreviewImage, showPreviewModal]);
 
   // Warn before refreshing/closing tab while AI generation is in progress
   useEffect(() => {
@@ -477,6 +507,11 @@ function App() {
       return;
     }
 
+    if (authMode === 'signup' && !consentAccepted) {
+      toast.error('Please accept the Terms, Privacy Policy, and data consent checkbox.');
+      return;
+    }
+
     if (!useTurnstile && authMode === 'signup') {
       if (authForm.captchaInput.trim() !== captcha.answer) {
         toast.error('Incorrect CAPTCHA answer. Please try again.');
@@ -494,7 +529,8 @@ function App() {
         password: authForm.password,
         captcha_answer: captcha.answer,
         captcha_input: authForm.captchaInput,
-        turnstile_token: turnstileToken
+        turnstile_token: turnstileToken,
+        consent_accepted: consentAccepted
       });
 
       // Handle server requesting email verification OTP
@@ -628,6 +664,28 @@ function App() {
     setViewingAsAdmin(!!isAdminViewingOther);
     setIsGenerating(true);
     toast.success(isAdminViewingOther ? `Viewing (read-only): ${proj.title}` : `Resumed: ${proj.title}`);
+  };
+
+  const handleDeleteMyAccount = async () => {
+    if (!user?.email) return;
+    if (!window.confirm('Permanently delete your account, all saved projects, and usage data? This action cannot be undone.')) {
+      return;
+    }
+    try {
+      const res = await axios.post(`${API_BASE}/delete_my_account.php`, { email: user.email });
+      if (res.data.error) throw new Error(res.data.error);
+      try {
+        localStorage.removeItem('user_session');
+        localStorage.removeItem(`project_ai_draft_${user.email.toLowerCase()}`);
+      } catch {}
+      setUser(null);
+      setProjects([]);
+      setIsGenerating(false);
+      navigateView('landing');
+      toast.success('Your account and data have been permanently deleted.');
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete account.');
+    }
   };
 
   const handleDeleteStudent = async (studentEmail, studentName) => {
@@ -1251,7 +1309,7 @@ function App() {
         <div className="orb orb-4"></div>
       </div>
       
-      <div className={currentView === 'landing' || currentView === 'login' || currentView === 'register' ? "landing-view-wrapper" : "container"}>
+      <div className={['landing', 'login', 'register', 'privacy', 'terms', 'cookies', 'refund'].includes(currentView) ? "landing-view-wrapper" : "container"}>
         <Toaster
           position="top-right"
           toastOptions={{
@@ -1275,6 +1333,18 @@ function App() {
             }}
             isLoggedIn={!!user}
             onOpenStudio={() => { setCurrentView('studio'); window.history.pushState({}, '', '/'); }}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onNavigateLegal={(legalId) => navigateView(legalId)}
+          />
+        )}
+
+        {/* --- LEGAL & COMPLIANCE PAGES --- */}
+        {['privacy', 'terms', 'cookies', 'refund'].includes(currentView) && (
+          <LegalPage
+            page={currentView}
+            onBack={() => navigateView('landing')}
+            onNavigate={(legalId) => navigateView(legalId)}
             theme={theme}
             onToggleTheme={toggleTheme}
           />
@@ -1529,6 +1599,24 @@ function App() {
                         </div>
                       )}
 
+                      {currentView === 'register' && (
+                        <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 12, fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.5, cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={consentAccepted}
+                            onChange={(e) => setConsentAccepted(e.target.checked)}
+                            required
+                            style={{ marginTop: 2, accentColor: 'var(--accent)', flexShrink: 0 }}
+                          />
+                          <span>
+                            I agree to the{' '}
+                            <a href="/terms" onClick={(e) => { e.preventDefault(); navigateView('terms'); }} style={{ color: 'var(--accent-text)' }}>Terms</a>,{' '}
+                            <a href="/privacy" onClick={(e) => { e.preventDefault(); navigateView('privacy'); }} style={{ color: 'var(--accent-text)' }}>Privacy Policy</a>,
+                            and consent to my data being processed under the DPDP Act, 2023. <span style={{ color: 'var(--negative)' }}>*</span>
+                          </span>
+                        </label>
+                      )}
+
                       {(!TURNSTILE_SITE_KEY || turnstileToken) ? (
                         <button
                           type="submit"
@@ -1589,32 +1677,31 @@ function App() {
           </div>
         )}
 
-        {/* --- SCENE 2: STUDENT DASHBOARD --- */}
+        {/* --- SCENE 2: STUDENT DASHBOARD (Option 1: Compact Workspace Grid) --- */}
         {user && user.role === 'student' && !isGenerating && (
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             className="dashboard-wrapper"
           >
-            {/* Header Dashboard Banner */}
-            <div className="dashboard-header">
-              <div className="db-welcome" style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                <img 
-                  src="/logo.png" 
-                  alt="Project AI" 
-                  style={{ 
-                    width: '46px', 
-                    height: '46px', 
-                    objectFit: 'contain', 
-                    filter: 'drop-shadow(0 0 10px var(--accent-border))' 
-                  }} 
-                />
+            {/* Compact Top Header */}
+            <div className="dashboard-header" style={{ paddingBottom: 20 }}>
+              <div className="db-welcome" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <img src="/logo.png" alt="Project AI logo" className="nav-brand-img" style={{ width: 38, height: 38 }} />
                 <div>
-                  <h2>Welcome back, {user.name}!</h2>
-                  <p>Manage and generate your premium research papers & artifacts</p>
+                  <h2 style={{ fontSize: 22, margin: 0 }}>Research Studio</h2>
+                  <p style={{ margin: '2px 0 0', fontSize: 13 }}>{user.name} · {projects.length} {projects.length === 1 ? 'project' : 'projects'}</p>
                 </div>
               </div>
-              <div className="db-actions" style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+              <div className="db-actions" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={handleCreateNewProject}
+                  className="btn-primary"
+                  style={{ height: 36, padding: '0 14px', fontSize: 13 }}
+                >
+                  <Plus size={15} strokeWidth={1.5} /> New project
+                </button>
                 <button
                   type="button"
                   onClick={toggleTheme}
@@ -1624,138 +1711,166 @@ function App() {
                 >
                   {theme === 'dark' ? <Sun size={16} strokeWidth={1.5} /> : <Moon size={16} strokeWidth={1.5} />}
                 </button>
-                <button onClick={() => setCurrentView('landing')} className="btn-ghost" style={{ padding: '8px 16px', fontSize: '0.9rem' }}>
-                  <ArrowLeft size={16} strokeWidth={1.5} /> Home
+                <button type="button" onClick={() => navigateView('landing')} className="btn-ghost" style={{ height: 36, padding: '0 12px', fontSize: 13 }}>
+                  <ArrowLeft size={15} strokeWidth={1.5} /> Home
                 </button>
-                <button onClick={handleLogout} className="btn-secondary logout-btn" style={{ borderColor: 'rgba(229, 72, 77, 0.3)', color: 'var(--negative)' }}>
-                  <LogOut size={16} strokeWidth={1.5} /> Sign out
+                <button type="button" onClick={handleLogout} className="btn-secondary logout-btn" style={{ borderColor: 'rgba(229, 72, 77, 0.3)', color: 'var(--negative)' }}>
+                  <LogOut size={15} strokeWidth={1.5} /> Sign out
                 </button>
               </div>
             </div>
 
-            {/* Quick Stats Grid */}
-            <div className="stats-grid">
+            {/* Compact 3-Stat Row (numbers only) */}
+            <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
               <div className="stat-card">
                 <div className="stat-icon"><LayoutDashboard size={18} strokeWidth={1.5} /></div>
                 <div className="stat-info">
                   <h3>{projects.length}</h3>
-                  <p>Saved projects</p>
+                  <p>Projects</p>
+                </div>
+              </div>
+              <div className="stat-card">
+                <div className="stat-icon" style={{ color: 'var(--positive)', borderColor: 'rgba(76, 195, 138, 0.25)', background: 'var(--positive-soft)' }}>
+                  <CheckCircle2 size={18} strokeWidth={1.5} />
+                </div>
+                <div className="stat-info">
+                  <h3>{projects.filter(p => (p.payload?.currentStep ?? 0) >= 4).length}</h3>
+                  <p>Completed</p>
                 </div>
               </div>
               <div className="stat-card accent">
-                <div className="stat-icon"><Layers size={18} strokeWidth={1.5} /></div>
+                <div className="stat-icon"><ShieldCheck size={18} strokeWidth={1.5} /></div>
                 <div className="stat-info">
-                  <h3>Active</h3>
-                  <p>Rademics AI workspace</p>
+                  <h3 style={{ fontSize: 20 }}>Verified</h3>
+                  <p>Account status</p>
                 </div>
               </div>
             </div>
 
-            {/* Research Journey Workflow (4 Copilot Phases) */}
-            <div className="glass-card journey-workflow-card" style={{ background: 'var(--bg-card)', border: '1px solid var(--accent-soft)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
-                <Brain size={20} color="var(--accent-text)" />
-                <h4 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 600, color: 'var(--text-heading)' }}>Academic Research Copilot Workflow</h4>
-              </div>
-              <p style={{ margin: '0 0 1.5rem 0', fontSize: '0.85rem', color: 'var(--text-dim)' }}>Your research proposal is structured and simulated step-by-step through four comprehensive phases:</p>
-              
-              <div className="journey-grid">
-                <div className="phase-card p1">
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-text)', fontFamily: 'var(--font-mono)', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'var(--accent-soft)' }}>Phase 1</span>
-                    <Target size={16} style={{ color: 'var(--accent-text)' }} />
-                  </div>
-                  <h5 style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-heading)' }}>Problem Formulation</h5>
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-dim)', lineHeight: '1.4' }}>Pinpoint specific domain gaps and define clean, standard technical problem statements.</p>
-                </div>
-
-                <div className="phase-card p2">
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-text)', fontFamily: 'var(--font-mono)', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'var(--accent-soft)' }}>Phase 2</span>
-                    <Layers size={16} style={{ color: 'var(--accent)' }} />
-                  </div>
-                  <h5 style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-heading)' }}>Methodology Strategy</h5>
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-dim)', lineHeight: '1.4' }}>Structure mathematical algorithms, system architectures, and research workflows.</p>
-                </div>
-
-                <div className="phase-card p3">
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-text)', fontFamily: 'var(--font-mono)', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'var(--accent-soft)' }}>Phase 3</span>
-                    <Zap size={16} style={{ color: 'var(--accent-text)' }} />
-                  </div>
-                  <h5 style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-heading)' }}>Simulation & Graphing</h5>
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-dim)', lineHeight: '1.4' }}>Simulate execution metrics, build vector flowcharts, and configure performance charts.</p>
-                </div>
-
-                <div className="phase-card p4">
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-text)', fontFamily: 'var(--font-mono)', padding: '0.25rem 0.5rem', borderRadius: '4px', background: 'var(--accent-soft)' }}>Phase 4</span>
-                    <FileText size={16} strokeWidth={1.5} style={{ color: 'var(--accent-text)' }} />
-                  </div>
-                  <h5 style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-heading)' }}>Synthesis & Review</h5>
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-dim)', lineHeight: '1.4' }}>Draft comprehensive technical chapters, PPT slides, code, and download ZIP report.</p>
-                </div>
-              </div>
+            {/* Slim 4-Phase Reference Strip */}
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px 16px',
+                padding: '12px 18px',
+                borderRadius: 'var(--r-lg)',
+                background: 'var(--bg-card)',
+                border: '1px solid var(--border)',
+                fontFamily: 'var(--font-mono)',
+                fontSize: 12,
+                color: 'var(--text-muted)'
+              }}
+            >
+              <span><strong style={{ color: 'var(--text-heading)', fontWeight: 500 }}>01</strong> Setup</span>
+              <span>→</span>
+              <span><strong style={{ color: 'var(--text-heading)', fontWeight: 500 }}>02</strong> Problem gap</span>
+              <span>→</span>
+              <span><strong style={{ color: 'var(--text-heading)', fontWeight: 500 }}>03</strong> Methodology &amp; results</span>
+              <span>→</span>
+              <span style={{ color: 'var(--accent-text)' }}><strong>04</strong> Synthesis &amp; export</span>
             </div>
 
-            {/* Project List Search & Title */}
-            <div className="project-list-controls">
-              <h3>My Research Projects</h3>
+            {/* Search & Projects Header */}
+            <div className="project-list-controls" style={{ marginTop: 0 }}>
+              <h3>My projects</h3>
               <div className="search-bar-wrapper">
-                <Search size={16} />
-                <input 
-                  type="text" 
-                  placeholder="Search projects by title or domain..." 
+                <Search size={15} strokeWidth={1.5} />
+                <input
+                  type="text"
+                  aria-label="Search projects"
+                  placeholder="Search by title or domain"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
             </div>
 
-            {/* Main Dashboard Panel */}
+            {/* Workspace Project Grid */}
             <div className="dashboard-grid">
-              {/* Box 1: Create New Project CTA */}
-              <div className="project-card create-cta-card" onClick={handleCreateNewProject}>
+              <div className="project-card create-cta-card" onClick={handleCreateNewProject} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') handleCreateNewProject(); }}>
                 <div className="create-cta-sparkle">
-                  <Plus size={36} color="var(--accent-text)" />
+                  <Plus size={22} strokeWidth={1.5} />
                 </div>
-                <h4>Generate New Research Project</h4>
-                <p>Identify research problems, select methodologies, run simulations, and download ready-to-publish papers & PPTs.</p>
+                <h4>Start a new project</h4>
+                <p>Generate problem gaps, methodologies, simulation plots, Word report, PPT deck, and code.</p>
               </div>
 
-              {/* User Saved Projects */}
-              {filteredProjects.map((proj) => (
-                <div key={proj.id} className="project-card" onClick={() => handleOpenProject(proj)}>
-                  <div className="proj-card-icon"><FileText size={22} /></div>
-                  <div className="proj-card-content">
-                    <h4>{proj.title}</h4>
-                    <span className="proj-domain">{proj.domain}</span>
-                    <div className="proj-meta">
-                      <span>Saved: {new Date(proj.updated_at || proj.created_at).toLocaleDateString()}</span>
+              {filteredProjects.map((proj) => {
+                const pStep = proj.payload?.currentStep ?? 0;
+                const pct = Math.min(100, Math.round((pStep / 4) * 100));
+                const isDone = pStep >= 4;
+                return (
+                  <div key={proj.id} className="project-card" onClick={() => handleOpenProject(proj)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') handleOpenProject(proj); }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                      <span className="proj-domain">{proj.domain}</span>
+                      <span className="font-mono tabular-nums" style={{ fontSize: 12, color: isDone ? 'var(--positive)' : 'var(--accent-text)' }}>
+                        {pct}%
+                      </span>
+                    </div>
+                    <div className="proj-card-content">
+                      <h4>{proj.title}</h4>
+                    </div>
+                    <div style={{ width: '100%', height: 4, background: 'var(--border)', borderRadius: 4, overflow: 'hidden' }}>
+                      <div style={{ width: `${pct}%`, height: '100%', background: isDone ? 'var(--positive)' : 'var(--accent)', borderRadius: 4 }} />
+                    </div>
+                    <div className="proj-card-hover-actions">
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeleteProject(proj.id, e)}
+                        className="btn-delete"
+                        aria-label={`Delete project ${proj.title}`}
+                        title="Delete project"
+                      >
+                        <X size={15} strokeWidth={1.5} />
+                      </button>
+                      <span className="btn-resume">
+                        {isDone ? 'Open' : 'Resume'} <ArrowRight size={14} strokeWidth={1.5} />
+                      </span>
                     </div>
                   </div>
-                  <div className="proj-card-hover-actions">
-                    <button 
-                      onClick={(e) => handleDeleteProject(proj.id, e)} 
-                      className="btn-delete"
-                      title="Delete Project"
-                    >
-                      <X size={16} />
-                    </button>
-                    <button className="btn-resume">
-                      Resume <ArrowRight size={14} />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {filteredProjects.length === 0 && searchQuery !== '' && (
               <div className="empty-search-state">
-                <ImageIcon size={48} />
-                <p>No projects match your search query.</p>
+                <p>No projects match &ldquo;{searchQuery}&rdquo;.</p>
               </div>
             )}
+
+            {/* DPDP Account & Privacy Controls */}
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 16,
+                padding: '16px 20px',
+                borderRadius: 'var(--r-lg)',
+                background: 'var(--bg-card)',
+                border: '1px solid var(--border)',
+                fontSize: 13
+              }}
+            >
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px', color: 'var(--text-muted)' }}>
+                <span style={{ color: 'var(--text-heading)', fontWeight: 500 }}>Account &amp; privacy</span>
+                <a href="/privacy" onClick={(e) => { e.preventDefault(); navigateView('privacy'); }} style={{ color: 'var(--text-dim)', textDecoration: 'none' }}>Privacy policy</a>
+                <a href="/terms" onClick={(e) => { e.preventDefault(); navigateView('terms'); }} style={{ color: 'var(--text-dim)', textDecoration: 'none' }}>Terms</a>
+                <a href="/cookies" onClick={(e) => { e.preventDefault(); navigateView('cookies'); }} style={{ color: 'var(--text-dim)', textDecoration: 'none' }}>Cookies</a>
+              </div>
+              <button
+                type="button"
+                onClick={handleDeleteMyAccount}
+                className="admin-action-btn delete"
+                style={{ padding: '7px 12px' }}
+              >
+                <X size={13} strokeWidth={1.5} /> Delete my account &amp; data
+              </button>
+            </div>
           </motion.div>
         )}
 
@@ -3049,7 +3164,38 @@ function App() {
 
           .animate-spin { animation: spin 1s linear infinite; }
           @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+          .legal-article h2 { font-size: 18px; font-weight: 500; color: var(--text-heading); margin-bottom: 8px; }
+          .legal-article p { color: var(--text-dim); margin: 0; }
+          .legal-article ul { margin: 8px 0 0; padding-left: 20px; color: var(--text-dim); display: flex; flex-direction: column; gap: 6px; }
+          .legal-article li strong { color: var(--text-heading); font-weight: 500; }
+          .legal-article code { font-family: var(--font-mono); font-size: 13px; background: var(--bg-raised); padding: 2px 6px; border-radius: 4px; color: var(--accent-text); }
+
+          .storage-notice-bar { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); width: calc(100% - 32px); max-width: 720px; z-index: 1100; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: var(--bg-card); border: 1px solid var(--border-strong); border-radius: var(--r-lg); box-shadow: var(--shadow-modal); font-size: 13px; color: var(--text-dim); }
         `}</style>
+
+        {!storageNoticeAccepted && (
+          <div className="storage-notice-bar" role="region" aria-label="Essential storage notice">
+            <span>
+              We use essential browser storage only (theme, session, draft backup) — no tracking or ad cookies.{' '}
+              <a
+                href="/cookies"
+                onClick={(e) => { e.preventDefault(); navigateView('cookies'); }}
+                style={{ color: 'var(--accent-text)', textDecoration: 'none', fontWeight: 500 }}
+              >
+                Learn more
+              </a>
+            </span>
+            <button
+              type="button"
+              onClick={acceptStorageNotice}
+              className="btn-primary"
+              style={{ height: 32, padding: '0 14px', fontSize: 12 }}
+            >
+              Got it
+            </button>
+          </div>
+        )}
         
         {activePreviewImage && (
           <div className="preview-modal-overlay" onClick={() => setActivePreviewImage(null)} style={{ zIndex: 2000 }}>
