@@ -961,13 +961,13 @@ return solveOptimalFiltering(lidar, radar, camera);`
               <span>DPDP Act 2023 aligned</span>
             </div>
             <div className="footer-badge">
-              <span>Coimbatore, Tamil Nadu, India · <a href="mailto:info@rademics.ai" style={{ color: 'var(--accent-text)', textDecoration: 'none' }}>info@rademics.ai</a></span>
+              <span>A product of <strong>RAD Group of Companies Pvt Ltd</strong> · Coimbatore, Tamil Nadu, India · <a href="mailto:info@rademics.ai" style={{ color: 'var(--accent-text)', textDecoration: 'none' }}>info@rademics.ai</a></span>
             </div>
           </div>
 
           <div className="footer-bottom-bar">
             <div className="footer-copyright">
-              © {new Date().getFullYear()} Rademics Research AI
+              © {new Date().getFullYear()} Rademics Research AI · A product of RAD Group of Companies Pvt Ltd
             </div>
 
             <div className="footer-bottom-links">

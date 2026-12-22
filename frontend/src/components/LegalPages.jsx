@@ -97,7 +97,7 @@ export default function LegalPage({ page = 'privacy', onBack, onNavigate, theme 
             {meta.title}
           </h1>
           <div style={{ fontSize: 13, fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
-            Last updated: {meta.updated} · Rademics Research AI, Coimbatore, India
+            Last updated: {meta.updated} · A product of RAD Group of Companies Pvt Ltd, Coimbatore, India
           </div>
         </div>
 
@@ -107,7 +107,7 @@ export default function LegalPage({ page = 'privacy', onBack, onNavigate, theme 
               <section>
                 <h2>1. Who we are</h2>
                 <p>
-                  Project AI is operated by <strong>Rademics Research AI</strong>, based in Coimbatore, Tamil Nadu, India.
+                  Project AI is operated by <strong>Rademics Research AI</strong>, a product of <strong>RAD Group of Companies Pvt Ltd</strong>, based in Coimbatore, Tamil Nadu, India.
                   This Privacy Policy explains how we collect, use, store, and protect personal data in accordance with the
                   <strong> Digital Personal Data Protection (DPDP) Act, 2023 (India)</strong>.
                 </p>
@@ -266,7 +266,7 @@ export default function LegalPage({ page = 'privacy', onBack, onNavigate, theme 
 
         <div style={{ marginTop: 24, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-muted)' }}>
           <Shield size={14} strokeWidth={1.5} style={{ color: 'var(--accent-text)' }} />
-          <span>Rademics Research AI · Coimbatore, Tamil Nadu, India · info@rademics.ai</span>
+          <span>A product of RAD Group of Companies Pvt Ltd · Coimbatore, Tamil Nadu, India · info@rademics.ai</span>
         </div>
       </main>
     </div>
