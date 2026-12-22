@@ -154,6 +154,68 @@ const formatScientificHtml = (raw) => {
 };
 
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || '';
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+
+function GoogleSignInButton({ clientId, theme, mode, onCredential }) {
+  const btnRef = React.useRef(null);
+
+  useEffect(() => {
+    if (!clientId || !btnRef.current) return;
+    let cancelled = false;
+    let pollId = null;
+
+    const initGoogle = () => {
+      if (cancelled || !btnRef.current || !window.google?.accounts?.id) return;
+      try {
+        btnRef.current.innerHTML = '';
+        window.google.accounts.id.initialize({
+          client_id: clientId,
+          callback: (resp) => {
+            if (resp?.credential) onCredential(resp.credential);
+          }
+        });
+        window.google.accounts.id.renderButton(btnRef.current, {
+          type: 'standard',
+          theme: theme === 'dark' ? 'filled_black' : 'outline',
+          size: 'large',
+          text: mode === 'register' ? 'signup_with' : 'continue_with',
+          shape: 'rectangular',
+          width: 340
+        });
+      } catch {}
+    };
+
+    if (window.google?.accounts?.id) {
+      initGoogle();
+    } else {
+      pollId = setInterval(() => {
+        if (window.google?.accounts?.id) {
+          clearInterval(pollId);
+          initGoogle();
+        }
+      }, 250);
+    }
+
+    return () => {
+      cancelled = true;
+      if (pollId) clearInterval(pollId);
+    };
+  }, [clientId, theme, mode]);
+
+  if (!clientId) return null;
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'center' }}>
+        <div ref={btnRef} />
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, fontSize: 12, color: 'var(--text-muted)' }}>
+        <span style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+        <span>or continue with email</span>
+        <span style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+      </div>
+    </div>
+  );
+}
 
 function TurnstileWidget({ siteKey, theme, resetKey, onVerify, onExpire }) {
   const containerRef = React.useRef(null);
@@ -490,6 +552,28 @@ function App() {
       loadProjects();
     } catch (err) {
       toast.error(err.message || 'Failed to extend credits.');
+    }
+  };
+
+  const handleGoogleCredential = async (credential) => {
+    setLoading(true);
+    try {
+      const res = await axios.post(ENDPOINTS.auth, {
+        action: 'google_login',
+        credential
+      });
+      if (res.data.error) throw new Error(res.data.error);
+      const userData = res.data.user;
+      setUser(userData);
+      localStorage.setItem('user_session', JSON.stringify(userData));
+      setCurrentView('studio');
+      window.history.pushState({}, '', '/');
+      toast.success(`Signed in as ${userData.name}.`);
+      setIsGenerating(false);
+    } catch (err) {
+      toast.error(err.message || 'Google sign-in failed.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -1493,6 +1577,13 @@ function App() {
                           : 'All fields are mandatory. You will verify your email with a 6-digit code.'}
                       </p>
                     </div>
+
+                    <GoogleSignInButton
+                      clientId={GOOGLE_CLIENT_ID}
+                      theme={theme}
+                      mode={currentView}
+                      onCredential={handleGoogleCredential}
+                    />
 
                     <form onSubmit={handleAuthSubmit} style={{ textAlign: 'left' }}>
                       {currentView === 'register' && (

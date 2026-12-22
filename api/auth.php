@@ -241,6 +241,73 @@ if ($action === 'signup') {
         JsonDB::logActivity('Unknown', $email, 'login_failed', 'Invalid email or password');
         echo json_encode(["error" => "Invalid email or password."]);
     }
+} elseif ($action === 'google_login') {
+    $credential = trim($input['credential'] ?? '');
+    if (empty($credential)) {
+        echo json_encode(["error" => "Missing Google sign-in token."]);
+        exit;
+    }
+
+    $expectedClientId = defined('GOOGLE_CLIENT_ID') ? trim(GOOGLE_CLIENT_ID) : '';
+    $ch = curl_init('https://oauth2.googleapis.com/tokeninfo?id_token=' . urlencode($credential));
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+    $resp = curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($httpCode !== 200 || !$resp) {
+        echo json_encode(["error" => "Could not verify Google sign-in token. Please try again."]);
+        exit;
+    }
+
+    $payload = json_decode($resp, true);
+    if (!is_array($payload) || empty($payload['email'])) {
+        echo json_encode(["error" => "Invalid Google account payload."]);
+        exit;
+    }
+
+    if (!empty($expectedClientId) && ($payload['aud'] ?? '') !== $expectedClientId) {
+        echo json_encode(["error" => "Google token audience mismatch."]);
+        exit;
+    }
+
+    $emailVerified = ($payload['email_verified'] ?? '') === 'true' || ($payload['email_verified'] ?? false) === true;
+    if (!$emailVerified) {
+        echo json_encode(["error" => "Your Google email address is not verified."]);
+        exit;
+    }
+
+    $email = strtolower(trim($payload['email']));
+    $name = trim($payload['name'] ?? explode('@', $email)[0]);
+
+    $existing = JsonDB::findUserByEmail($email);
+    $isNew = false;
+    if (!$existing) {
+        $randomPass = bin2hex(random_bytes(16));
+        $existing = JsonDB::createUser($name, $email, $randomPass, 1);
+        $isNew = true;
+    } elseif ((int)($existing['is_verified'] ?? 0) !== 1) {
+        try {
+            $pdo = Database::getConnection();
+            $stmt = $pdo->prepare("UPDATE users SET is_verified = 1 WHERE LOWER(email) = LOWER(:email)");
+            $stmt->execute([':email' => $email]);
+        } catch (Exception $e) {}
+    }
+
+    $role = (strcasecmp($email, 'ranjith.mecs@gmail.com') === 0) ? 'admin' : 'student';
+    $token = JsonDB::createSessionToken($email);
+    JsonDB::logActivity($name, $email, $isNew ? 'google_signup' : 'google_login', 'Signed in with Google OAuth');
+
+    echo json_encode([
+        "success" => true,
+        "user" => [
+            "role" => $role,
+            "name" => $existing['name'] ?? $name,
+            "email" => $email,
+            "token" => $token
+        ]
+    ]);
 } else {
     echo json_encode(["error" => "Invalid action."]);
 }
