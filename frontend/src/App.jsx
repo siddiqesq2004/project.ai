@@ -280,6 +280,7 @@ function App() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [viewingAsAdmin, setViewingAsAdmin] = useState(false);
   const [adminTab, setAdminTab] = useState('overview'); // 'overview' | 'students' | 'deliverables' | 'api_logs' | 'activity'
+  const [studentTab, setStudentTab] = useState('all'); // 'all' | 'completed' | 'in_progress'
   const [projects, setProjects] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -1677,20 +1678,30 @@ function App() {
           </div>
         )}
 
-        {/* --- SCENE 2: STUDENT DASHBOARD (Option 1: Compact Workspace Grid) --- */}
-        {user && user.role === 'student' && !isGenerating && (
+        {/* --- SCENE 2: STUDENT DASHBOARD (Option A: Clean Top-Tab Studio) --- */}
+        {user && user.role === 'student' && !isGenerating && (() => {
+          const completedCount = projects.filter(p => (p.payload?.currentStep ?? 0) >= 4).length;
+          const inProgressCount = projects.length - completedCount;
+          const studentVisibleProjects = filteredProjects.filter(p => {
+            const isDone = (p.payload?.currentStep ?? 0) >= 4;
+            if (studentTab === 'completed') return isDone;
+            if (studentTab === 'in_progress') return !isDone;
+            return true;
+          });
+          return (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             className="dashboard-wrapper"
+            style={{ gap: 20 }}
           >
-            {/* Compact Top Header */}
-            <div className="dashboard-header" style={{ paddingBottom: 20 }}>
+            {/* Compact Header */}
+            <div className="dashboard-header" style={{ paddingBottom: 16 }}>
               <div className="db-welcome" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <img src="/logo.png" alt="Project AI logo" className="nav-brand-img" style={{ width: 38, height: 38 }} />
+                <img src="/logo.png" alt="Project AI logo" className="nav-brand-img" style={{ width: 34, height: 34 }} />
                 <div>
-                  <h2 style={{ fontSize: 22, margin: 0 }}>Research Studio</h2>
-                  <p style={{ margin: '2px 0 0', fontSize: 13 }}>{user.name} · {projects.length} {projects.length === 1 ? 'project' : 'projects'}</p>
+                  <h2 style={{ fontSize: 22, margin: 0 }}>My Research Projects</h2>
+                  <p style={{ margin: '2px 0 0', fontSize: 13 }}>{user.name} · Verified student</p>
                 </div>
               </div>
               <div className="db-actions" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -1720,159 +1731,129 @@ function App() {
               </div>
             </div>
 
-            {/* Compact 3-Stat Row (numbers only) */}
-            <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
-              <div className="stat-card">
-                <div className="stat-icon"><LayoutDashboard size={18} strokeWidth={1.5} /></div>
-                <div className="stat-info">
-                  <h3>{projects.length}</h3>
-                  <p>Projects</p>
-                </div>
-              </div>
-              <div className="stat-card">
-                <div className="stat-icon" style={{ color: 'var(--positive)', borderColor: 'rgba(76, 195, 138, 0.25)', background: 'var(--positive-soft)' }}>
-                  <CheckCircle2 size={18} strokeWidth={1.5} />
-                </div>
-                <div className="stat-info">
-                  <h3>{projects.filter(p => (p.payload?.currentStep ?? 0) >= 4).length}</h3>
-                  <p>Completed</p>
-                </div>
-              </div>
-              <div className="stat-card accent">
-                <div className="stat-icon"><ShieldCheck size={18} strokeWidth={1.5} /></div>
-                <div className="stat-info">
-                  <h3 style={{ fontSize: 20 }}>Verified</h3>
-                  <p>Account status</p>
-                </div>
-              </div>
-            </div>
+            {/* Clickable Filter Tabs + Inline Search */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderBottom: '1px solid var(--border)' }}>
+              <nav aria-label="Project status filter" style={{ display: 'flex', alignItems: 'center', gap: 4, overflowX: 'auto' }}>
+                {[
+                  { id: 'all', label: 'All', count: projects.length },
+                  { id: 'completed', label: 'Completed', count: completedCount },
+                  { id: 'in_progress', label: 'In progress', count: inProgressCount }
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`admin-top-tab ${studentTab === t.id ? 'active' : ''}`}
+                    onClick={() => setStudentTab(t.id)}
+                  >
+                    <span>{t.label}</span>
+                    <span className="admin-tab-count font-mono tabular-nums">{t.count}</span>
+                  </button>
+                ))}
+              </nav>
 
-            {/* Slim 4-Phase Reference Strip */}
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '8px 16px',
-                padding: '12px 18px',
-                borderRadius: 'var(--r-lg)',
-                background: 'var(--bg-card)',
-                border: '1px solid var(--border)',
-                fontFamily: 'var(--font-mono)',
-                fontSize: 12,
-                color: 'var(--text-muted)'
-              }}
-            >
-              <span><strong style={{ color: 'var(--text-heading)', fontWeight: 500 }}>01</strong> Setup</span>
-              <span>→</span>
-              <span><strong style={{ color: 'var(--text-heading)', fontWeight: 500 }}>02</strong> Problem gap</span>
-              <span>→</span>
-              <span><strong style={{ color: 'var(--text-heading)', fontWeight: 500 }}>03</strong> Methodology &amp; results</span>
-              <span>→</span>
-              <span style={{ color: 'var(--accent-text)' }}><strong>04</strong> Synthesis &amp; export</span>
-            </div>
-
-            {/* Search & Projects Header */}
-            <div className="project-list-controls" style={{ marginTop: 0 }}>
-              <h3>My projects</h3>
-              <div className="search-bar-wrapper">
-                <Search size={15} strokeWidth={1.5} />
+              <div className="search-bar-wrapper" style={{ maxWidth: 280, marginBottom: 8 }}>
+                <Search size={14} strokeWidth={1.5} />
                 <input
                   type="text"
                   aria-label="Search projects"
-                  placeholder="Search by title or domain"
+                  placeholder="Search projects..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
+                  style={{ padding: '7px 0', fontSize: 13 }}
                 />
               </div>
             </div>
 
-            {/* Workspace Project Grid */}
-            <div className="dashboard-grid">
-              <div className="project-card create-cta-card" onClick={handleCreateNewProject} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') handleCreateNewProject(); }}>
-                <div className="create-cta-sparkle">
-                  <Plus size={22} strokeWidth={1.5} />
-                </div>
-                <h4>Start a new project</h4>
-                <p>Generate problem gaps, methodologies, simulation plots, Word report, PPT deck, and code.</p>
-              </div>
-
-              {filteredProjects.map((proj) => {
-                const pStep = proj.payload?.currentStep ?? 0;
-                const pct = Math.min(100, Math.round((pStep / 4) * 100));
-                const isDone = pStep >= 4;
-                return (
-                  <div key={proj.id} className="project-card" onClick={() => handleOpenProject(proj)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') handleOpenProject(proj); }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                      <span className="proj-domain">{proj.domain}</span>
-                      <span className="font-mono tabular-nums" style={{ fontSize: 12, color: isDone ? 'var(--positive)' : 'var(--accent-text)' }}>
-                        {pct}%
-                      </span>
-                    </div>
-                    <div className="proj-card-content">
-                      <h4>{proj.title}</h4>
-                    </div>
-                    <div style={{ width: '100%', height: 4, background: 'var(--border)', borderRadius: 4, overflow: 'hidden' }}>
-                      <div style={{ width: `${pct}%`, height: '100%', background: isDone ? 'var(--positive)' : 'var(--accent)', borderRadius: 4 }} />
-                    </div>
-                    <div className="proj-card-hover-actions">
-                      <button
-                        type="button"
-                        onClick={(e) => handleDeleteProject(proj.id, e)}
-                        className="btn-delete"
-                        aria-label={`Delete project ${proj.title}`}
-                        title="Delete project"
+            {/* Clean Full-Width Project List */}
+            <div className="glass-card admin-table-card">
+              <table className="admin-projects-table">
+                <thead>
+                  <tr>
+                    <th>Project title</th>
+                    <th>Domain</th>
+                    <th>Progress</th>
+                    <th>Last updated</th>
+                    <th style={{ textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {studentVisibleProjects.map((proj) => {
+                    const pStep = proj.payload?.currentStep ?? 0;
+                    const pct = Math.min(100, Math.round((pStep / 4) * 100));
+                    const isDone = pStep >= 4;
+                    return (
+                      <tr
+                        key={proj.id}
+                        onClick={() => handleOpenProject(proj)}
+                        tabIndex={0}
+                        onKeyDown={(e) => { if (e.key === 'Enter') handleOpenProject(proj); }}
                       >
-                        <X size={15} strokeWidth={1.5} />
-                      </button>
-                      <span className="btn-resume">
-                        {isDone ? 'Open' : 'Resume'} <ArrowRight size={14} strokeWidth={1.5} />
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
+                        <td className="admin-td-title">{proj.title}</td>
+                        <td><span className="admin-domain-badge">{proj.domain}</span></td>
+                        <td>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 140 }}>
+                            <div style={{ flex: 1, height: 5, background: 'var(--border)', borderRadius: 4, overflow: 'hidden' }}>
+                              <div style={{ width: `${pct}%`, height: '100%', background: isDone ? 'var(--positive)' : 'var(--accent)', borderRadius: 4 }} />
+                            </div>
+                            <span className="font-mono tabular-nums" style={{ fontSize: 12, color: isDone ? 'var(--positive)' : 'var(--accent-text)', width: 38, textAlign: 'right' }}>
+                              {pct}%
+                            </span>
+                          </div>
+                        </td>
+                        <td className="admin-td-date">{new Date(proj.updated_at || proj.created_at).toLocaleDateString()}</td>
+                        <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenProject(proj)}
+                              className="admin-action-btn"
+                            >
+                              {isDone ? 'Open' : 'Resume'} <ArrowRight size={13} strokeWidth={1.5} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => handleDeleteProject(proj.id, e)}
+                              className="admin-action-btn delete"
+                              aria-label={`Delete project ${proj.title}`}
+                              title="Delete project"
+                            >
+                              <X size={13} strokeWidth={1.5} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {studentVisibleProjects.length === 0 && (
+                    <tr style={{ cursor: 'default' }}>
+                      <td colSpan="5" style={{ textAlign: 'center', padding: '40px 24px', color: 'var(--text-muted)' }}>
+                        {searchQuery
+                          ? `No projects match "${searchQuery}".`
+                          : studentTab === 'completed'
+                            ? 'No completed projects yet.'
+                            : studentTab === 'in_progress'
+                              ? 'No projects in progress right now.'
+                              : 'No projects yet. Click "New project" to get started.'}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
 
-            {filteredProjects.length === 0 && searchQuery !== '' && (
-              <div className="empty-search-state">
-                <p>No projects match &ldquo;{searchQuery}&rdquo;.</p>
-              </div>
-            )}
-
-            {/* DPDP Account & Privacy Controls */}
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 16,
-                padding: '16px 20px',
-                borderRadius: 'var(--r-lg)',
-                background: 'var(--bg-card)',
-                border: '1px solid var(--border)',
-                fontSize: 13
-              }}
-            >
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px', color: 'var(--text-muted)' }}>
-                <span style={{ color: 'var(--text-heading)', fontWeight: 500 }}>Account &amp; privacy</span>
-                <a href="/privacy" onClick={(e) => { e.preventDefault(); navigateView('privacy'); }} style={{ color: 'var(--text-dim)', textDecoration: 'none' }}>Privacy policy</a>
-                <a href="/terms" onClick={(e) => { e.preventDefault(); navigateView('terms'); }} style={{ color: 'var(--text-dim)', textDecoration: 'none' }}>Terms</a>
-                <a href="/cookies" onClick={(e) => { e.preventDefault(); navigateView('cookies'); }} style={{ color: 'var(--text-dim)', textDecoration: 'none' }}>Cookies</a>
-              </div>
-              <button
-                type="button"
-                onClick={handleDeleteMyAccount}
-                className="admin-action-btn delete"
-                style={{ padding: '7px 12px' }}
-              >
-                <X size={13} strokeWidth={1.5} /> Delete my account &amp; data
-              </button>
+            {/* Quiet Legal Footer Links (no Delete Account button) */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 14px', fontSize: 12, color: 'var(--text-muted)', paddingTop: 4 }}>
+              <a href="/privacy" onClick={(e) => { e.preventDefault(); navigateView('privacy'); }} style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Privacy policy</a>
+              <span>·</span>
+              <a href="/terms" onClick={(e) => { e.preventDefault(); navigateView('terms'); }} style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Terms &amp; conditions</a>
+              <span>·</span>
+              <a href="/cookies" onClick={(e) => { e.preventDefault(); navigateView('cookies'); }} style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Cookies</a>
+              <span>·</span>
+              <a href="/refund-policy" onClick={(e) => { e.preventDefault(); navigateView('refund'); }} style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Refund policy</a>
             </div>
           </motion.div>
-        )}
+          );
+        })()}
 
         {/* --- SCENE 3: ADMIN DASHBOARD --- */}
         {user && user.role === 'admin' && !isGenerating && (
