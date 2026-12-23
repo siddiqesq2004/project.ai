@@ -33,7 +33,7 @@ jobs:
 
       - name: Package deploy bundle
         run: |
-          tar -czf /tmp/deploy_bundle.tar.gz frontend/dist api/get_phase_data.php api/generate_chapter.php api/auth.php api/db.php api/db_pdo.php api/mailer.php api/delete_student.php api/delete_my_account.php
+          tar -czf /tmp/deploy_bundle.tar.gz frontend/dist api/get_phase_data.php api/generate_outline.php api/generate_chapter.php api/middleware.php api/test_phases.php api/auth.php api/db.php api/db_pdo.php api/mailer.php api/delete_student.php api/delete_my_account.php
 
       - name: Upload and deploy to VPS (with retry)
         env:
