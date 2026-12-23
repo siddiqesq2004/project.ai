@@ -111,6 +111,27 @@ const processUploadedImage = (file) => {
   });
 };
 
+// Format server UTC timestamp ("YYYY-MM-DD HH:MM:SS") to India Standard Time (Asia/Kolkata)
+const formatIST = (raw) => {
+  if (!raw) return '—';
+  const normalized = String(raw).trim().replace(' ', 'T');
+  const iso = normalized.endsWith('Z') || /[+-]\d{2}:?\d{2}$/.test(normalized)
+    ? normalized
+    : `${normalized}Z`;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return raw;
+  return d.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true
+  });
+};
+
 // Converts stray LaTeX math/unit tokens into crisp Unicode & HTML for Document Preview
 const formatScientificHtml = (raw) => {
   if (!raw || typeof raw !== 'string') return raw || '';
@@ -2417,7 +2438,7 @@ function App() {
                       <td>{parseInt(log.input_tokens || 0).toLocaleString()}</td>
                       <td>{parseInt(log.output_tokens || 0).toLocaleString()}</td>
                       <td style={{ fontWeight: 600, color: 'var(--accent)' }}>${parseFloat(log.cost || 0).toFixed(4)}</td>
-                      <td style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{log.created_at}</td>
+                      <td style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{formatIST(log.created_at)}</td>
                     </tr>
                   ))}
                   {usageStats.logs.length === 0 && (
@@ -2454,7 +2475,7 @@ function App() {
                     <th>Details</th>
                     <th>IP Address</th>
                     <th>Location</th>
-                    <th>Date / Time</th>
+                    <th>Date / Time (IST)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2470,7 +2491,7 @@ function App() {
                       <td style={{ color: 'var(--text-dim)', fontSize: 12 }}>{act.details || '—'}</td>
                       <td style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--accent-text)' }}>{act.ip_address || 'Unknown'}</td>
                       <td style={{ fontSize: 12, color: 'var(--text-dim)' }}>{act.location || 'Unknown'}</td>
-                      <td className="admin-td-date">{act.created_at}</td>
+                      <td className="admin-td-date">{formatIST(act.created_at)}</td>
                     </tr>
                   ))}
                   {(!usageStats.activity_logs || usageStats.activity_logs.length === 0) && (
