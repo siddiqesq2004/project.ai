@@ -928,12 +928,18 @@ function App() {
   };
 
   // Step Transitions
+  // Build Authorization header for protected generation endpoints
+  const getAuthHeaders = () => (user?.token ? { Authorization: `Bearer ${user.token}` } : {});
+
   // Smooth progress tracker + resilient retry for transient 502/503/504 errors
   const postPhaseWithRetry = async (payload, retries = 2) => {
     let lastErr;
     for (let attempt = 0; attempt <= retries; attempt++) {
       try {
-        const res = await axios.post(ENDPOINTS.getPhaseData, payload, { timeout: 180000 });
+        const res = await axios.post(ENDPOINTS.getPhaseData, payload, {
+          timeout: 180000,
+          headers: getAuthHeaders()
+        });
         if (res.data && res.data.error) {
           const msg = String(res.data.error);
           const isTransientParse = msg.includes('Failed to parse AI JSON') || msg.includes('invalid JSON');
@@ -1130,7 +1136,8 @@ function App() {
     // already included in fullRequirements via figuresContext.
 
     try {
-      const outlineRes = await axios.post(ENDPOINTS.generateOutline, data);
+      if (user?.token) data.append('token', user.token);
+      const outlineRes = await axios.post(ENDPOINTS.generateOutline, data, { headers: getAuthHeaders() });
       if (outlineRes.data.error) throw new Error(outlineRes.data.error);
       
       const outline = outlineRes.data;
@@ -1157,7 +1164,7 @@ function App() {
                 chapterName: chapterName,
                 context: fullRequirements,
                 email: user.email
-              });
+              }, { headers: getAuthHeaders() });
               if (res.data && res.data.content) {
                 success = true;
                 lastRes = res.data;

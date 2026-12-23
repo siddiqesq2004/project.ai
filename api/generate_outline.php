@@ -10,12 +10,16 @@ if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'OPTIONS
 
 require_once __DIR__ . '/config.php';
 $apiKey = CLAUDE_API_KEY;
+
+require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/middleware.php';
+$authUser = authenticateRequest(true, false);
+
 $title = $_POST['title'] ?? '';
 $domain = $_POST['domain'] ?? '';
 $requirements = $_POST['requirements'] ?? 'None';
-$email = $_POST['email'] ?? '';
+$email = $authUser['email'];
 
-require_once __DIR__ . '/db.php';
 if (!JsonDB::hasCredits($email)) {
     echo json_encode(["error" => "You have reached your allocated student API credit limit ($3.00). Please contact Rademics for further process."]);
     exit;
@@ -42,7 +46,7 @@ if (isset($_FILES['pptTemplate']) && $_FILES['pptTemplate']['error'] === UPLOAD_
 
 function callClaude($system, $user, $apiKey, $email, $logAction, $maxRetries = 3) {
     $data = [
-        "model" => "claude-sonnet-4-20250514",
+        "model" => defined('CLAUDE_MODEL') ? CLAUDE_MODEL : "claude-haiku-4-5-20251001",
         "max_tokens" => 8192,
         "system" => $system,
         "messages" => [["role" => "user", "content" => $user]]

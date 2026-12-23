@@ -13,6 +13,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') exit(0);
 require_once __DIR__ . '/config.php';
 $apiKey = CLAUDE_API_KEY;
 
+require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/middleware.php';
+$authUser = authenticateRequest(true, false);
+
 // We read from JSON input because frontend will send this as JSON
 $inputJSON = file_get_contents('php://input');
 $input = json_decode($inputJSON, true);
@@ -20,9 +24,8 @@ $input = json_decode($inputJSON, true);
 $title = $input['title'] ?? '';
 $domain = $input['domain'] ?? '';
 $chapterName = $input['chapterName'] ?? '';
-$email = $input['email'] ?? '';
+$email = $authUser['email'];
 
-require_once __DIR__ . '/db.php';
 if (!JsonDB::hasCredits($email)) {
     echo json_encode(["error" => "You have reached your allocated student API credit limit ($3.00). Please contact Rademics for further process."]);
     exit;
